@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:fragment="pagina(titulo, conteudo)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:replace="${titulo}">Spring AI Lab</title>
+    <link rel="stylesheet" th:href="@{/css/lab.css}">
+    <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+</head>
+<body>
+<aside class="menu">
+    <a class="marca" th:href="@{/}">Spring AI Lab<small>2.1.1-SNAPSHOT</small></a>
+    <nav>
+        <section th:each="grupo : ${menu}">
+            <h2 th:text="${grupo.key.numero() + ' · ' + grupo.key.titulo()}">1 · Fundamentos</h2>
+            <a th:each="m : ${grupo.value}"
+               th:href="@{/modulos/{slug}(slug=${m.slug()})}"
+               th:classappend="${(modulo != null and modulo.slug() == m.slug() ? 'ativo ' : '') + (m.implementado() ? '' : 'pendente')}">
+                <span class="num" th:text="${m.numero()}">1</span>
+                <span th:text="${m.titulo()}">Chat básico</span>
+                <span class="selo-novo" th:if="${m.novoNo2x()}">2.x</span>
+            </a>
+        </section>
+    </nav>
+</aside>
+<main th:replace="${conteudo}">conteúdo</main>
+</body>
+</html>

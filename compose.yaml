@@ -1,0 +1,30 @@
+# Infra local do Lab. Hoje o módulo 1 só precisa do Ollama;
+# o Postgres + PGVector entra nos módulos 9 (Session JDBC) e 11–12 (ETL, RAG); o módulo 13 (cache semântico) usa o Redis Stack abaixo.
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: springailab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+  # Módulo 13: o SemanticCache do Redis precisa da busca vetorial, que vem no Redis Stack (não no Redis puro).
+  redis:
+    image: redis/redis-stack-server:latest
+    ports:
+      - "6379:6379"
+
+volumes:
+  ollama:
+  postgres:

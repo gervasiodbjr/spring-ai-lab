@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>MCP server · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 4 · Integração</p>
+    <h1>20 · MCP server</h1>
+    <p class="lead">O Lab também é um <strong>servidor MCP</strong>: as tools do módulo 6 (fundos, cotações, posições)
+        ficam disponíveis, por um endpoint HTTP, para qualquer aplicativo que fale MCP: Claude Desktop, IntelliJ, Claude
+        Code ou o cliente do módulo 19. Basta anotar os métodos com <code>@McpTool</code>,
+        <code>@McpResource</code> e <code>@McpPrompt</code>.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <p>Servidor <strong th:text="${nomeServidor}">lab-dtvm</strong> em
+                <code id="url-servidor" th:text="${url}">http://localhost:8080/mcp</code>
+                (Streamable HTTP, sem autenticação: use só em <code>localhost</code>, com dados sintéticos).</p>
+
+            <h3 class="titulo-saida">Ligar um cliente de verdade</h3>
+            <p class="dica">Os formatos de configuração mudam entre versões dos clientes: confira a documentação de cada um.</p>
+            <p><strong>Claude Code</strong></p>
+<pre class="texto-evento"><code th:text="${'claude mcp add --transport http ' + nomeServidor + ' ' + url}">claude mcp add</code></pre>
+            <p><strong>Claude Desktop</strong>: o arquivo <code>claude_desktop_config.json</code> aceita processos
+                locais, então a ponte <code>mcp-remote</code> (do <code>npx</code>) liga o endpoint HTTP:</p>
+<pre class="texto-evento"><code th:text="${'{' + '\n  &quot;mcpServers&quot;: {\n    &quot;' + nomeServidor + '&quot;: {\n      &quot;command&quot;: &quot;npx&quot;,\n      &quot;args&quot;: [&quot;-y&quot;, &quot;mcp-remote&quot;, &quot;' + url + '&quot;]\n    }\n  }\n}'}">json</code></pre>
+            <p><strong>IntelliJ IDEA</strong>: em Settings → Tools → AI Assistant → Model Context Protocol (MCP), adicione
+                um servidor com o JSON <code th:text="${'{ &quot;url&quot;: &quot;' + url + '&quot; }'}">{ "url": "..." }</code>.</p>
+
+            <h3 class="titulo-saida">Ver o servidor por dentro</h3>
+            <p class="dica">Usa o cliente do módulo 19, conectado a este mesmo endpoint, e executa o handshake MCP de verdade.</p>
+            <div class="botoes">
+                <button type="button" id="btn-inspecionar">Listar tools, resources e prompts</button>
+                <span class="metricas js-status"></span>
+            </div>
+            <div id="inspecao" class="saida">—</div>
+
+            <h3 class="titulo-saida">Ler um resource</h3>
+            <div class="botoes">
+                <input id="uri" value="lab://clientes" style="min-width:16rem">
+                <button type="button" id="btn-recurso" class="secundario">Ler</button>
+            </div>
+            <div id="recurso" class="saida">—</div>
+
+            <!-- Fragmento devolvido por /recurso -->
+            <th:block th:fragment="recurso">
+                <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+                <pre th:if="${recurso != null}" class="texto-evento" style="white-space:pre-wrap" th:text="${recurso}">conteúdo</pre>
+            </th:block>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-mcp: ServidorMcpLab, um bean comum: o starter varre os métodos anotados
+@Component
+public class ServidorMcpLab {
+
+    @McpTool(name = "consultarCotacao", description = "Consulta o valor da cota de um fundo...",
+             annotations = @McpTool.McpAnnotations(title = "Consultar cotação", readOnlyHint = true))
+    public Cotacao consultarCotacao(
+            @McpToolParam(description = "CNPJ ou nome do fundo", required = true) String fundo) { ... }
+
+    @McpResource(uri = "lab://clientes", name = "clientes", mimeType = "text/plain", description = "...")
+    public String clientes() { ... }
+
+    @McpPrompt(name = "responder-cotista", description = "...")
+    public String responderCotista(@McpArg(name = "mensagem", required = true) String mensagem) { ... }
+}
+
+// application.yaml (spring-ai-starter-mcp-server-webmvc)
+spring.ai.mcp.server:
+  name: lab-dtvm
+  version: 0.1.0
+  protocol: streamable        // endpoint /mcp; também há sse, stateless e modern</code></pre>
+            <ul>
+                <li><code>@McpTool</code> é o equivalente, para fora do app, do <code>@Tool</code> do módulo 6: o nome, a
+                    descrição e o JSON Schema saem da anotação e da assinatura. Aqui os métodos só delegam à
+                    <code>FerramentasLab</code>, então a lógica é uma só.</li>
+                <li>As três primitivas têm donos diferentes: a <em>tool</em> é do modelo, o <em>resource</em> é da aplicação
+                    cliente e o <em>prompt</em> é do usuário.</li>
+                <li><code>readOnlyHint</code>, <code>destructiveHint</code> e <code>idempotentHint</code> são dicas para o
+                    cliente decidir quando pedir confirmação ao usuário: o cliente não é obrigado a confiar nelas, e o
+                    servidor precisa se proteger sozinho.</li>
+                <li>Este endpoint não tem autenticação, porque os dados são sintéticos. Um servidor MCP real, com dados de
+                    clientes, precisa de autenticação (OAuth 2.1, no padrão MCP) e de controle de origem.</li>
+                <li>Com <code>spring.ai.mcp.server.stdio=true</code> o mesmo servidor falaria por stdio, para um cliente que
+                    o inicie como processo; o transporte HTTP e o stdio não se combinam no mesmo processo web.</li>
+            </ul>
+            <p>Arquivos: <code>lab-mcp/.../ServidorMcpLab.java</code>,
+                <code>lab-app/.../web/McpServerController.java</code> e <code>spring.ai.mcp.server</code> no
+                <code>application.yaml</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>Na 1.0 e 1.1, as tools MCP vinham de beans <code>ToolCallbackProvider</code>. As anotações
+                    <code>@McpTool</code>, <code>@McpResource</code> e <code>@McpPrompt</code> (do projeto MCP Java
+                    Annotations, hoje parte do Spring AI) simplificam isso e cobrem as três primitivas.</li>
+                <li>O transporte SSE do início foi substituído pelo Streamable HTTP; a 2.x acrescenta os protocolos
+                    <code>stateless</code> e <code>modern</code>, escolhidos em <code>spring.ai.mcp.server.protocol</code>.</li>
+                <li>Um <code>ToolCallbackProvider</code> do app (as <code>@Tool</code> do módulo 6) também é exposto pelo
+                    servidor, sem anotação nova: as duas formas convivem.</li>
+            </ul>
+        </section>
+    </div>
+
+    <script>
+        const inspecao = document.getElementById('inspecao');
+        const post = (url, corpo) => fetch(url, {method: 'POST', body: new URLSearchParams(corpo || {})}).then((r) => r.text());
+        document.getElementById('btn-inspecionar').addEventListener('click', () => {
+            const status = document.querySelector('.js-status');
+            status.textContent = 'conectando…';
+            post('/modulos/mcp-server/inspecionar')
+                .then((html) => { inspecao.innerHTML = html; })
+                .catch((e) => { inspecao.textContent = String(e); })
+                .finally(() => { status.textContent = ''; });
+        });
+        document.getElementById('btn-recurso').addEventListener('click', () => {
+            post('/modulos/mcp-server/recurso', {uri: document.getElementById('uri').value})
+                .then((html) => { document.getElementById('recurso').innerHTML = html; });
+        });
+        inspecao.addEventListener('click', (ev) => {
+            const botao = ev.target.closest('.js-chamar');
+            if (!botao) return;
+            const caixa = botao.closest('details');
+            post('/modulos/mcp-server/chamar', {ferramenta: botao.dataset.tool, argumentos: caixa.querySelector('.js-args').value})
+                .then((html) => { caixa.querySelector('.js-chamada-saida').innerHTML = html; });
+        });
+    </script>
+</main>
+</body>
+</html>

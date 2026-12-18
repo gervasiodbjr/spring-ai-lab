@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Conversas · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 2 · Ferramentas e estado</p>
+    <h1>9 · Conversas <span class="selo-novo">2.x</span></h1>
+    <p class="lead"><strong>Session API</strong>: a substituta do <code>ChatMemory</code>. Cada conversa é uma <em>sessão</em>
+        com um <strong>log de eventos append-only</strong>, gravado em banco (JDBC, aqui um H2 em arquivo). Nada é apagado:
+        a <em>compaction</em> só muda <em>o que vai no prompt</em> (a visão ativa), e o <em>recall</em> deixa o modelo achar
+        no log o que saiu da visão. Mande perguntas na mesma sessão e acompanhe o log.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <div hidden class="js-exemplo" th:each="e : ${exemplos}"
+                 th:attr="data-id=${e.id()},data-compactacao=${e.compactacao()},data-gatilho=${e.gatilho()},data-manter=${e.manter()},data-recall=${e.recall()}">
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+                <span class="js-passo" th:each="p : ${e.perguntas()}" th:text="${p}"></span>
+            </div>
+
+            <form id="form-sessao">
+                <input type="hidden" name="sessao" id="sessao" value="">
+                <div class="linha-opcoes">
+                    <label class="campo">Roteiro
+                        <select id="exemplo">
+                            <option th:each="e : ${exemplos}" th:value="${e.id()}" th:text="${e.titulo()}">roteiro</option>
+                        </select>
+                    </label>
+                    <label class="campo">Compaction
+                        <select name="compactacao" id="compactacao">
+                            <option value="NENHUMA">nenhuma — o prompt leva tudo</option>
+                            <option value="JANELA">janela — descarta os turnos antigos da visão</option>
+                            <option value="RESUMO">janela + resumo do modelo</option>
+                        </select>
+                    </label>
+                    <label class="campo">Gatilho (turnos)
+                        <input type="number" name="gatilho" id="gatilho" min="1" max="50" value="20">
+                    </label>
+                    <label class="campo">Turnos mantidos
+                        <input type="number" name="manter" id="manter" min="1" max="50" value="10">
+                    </label>
+                    <label class="campo marcar">
+                        <input type="checkbox" name="recall" id="recall" value="true"> recall (conversation_search)
+                    </label>
+                </div>
+                <p class="dica js-explicacao-atual"></p>
+                <p class="dica">Sessão: <strong id="sessao-rotulo">nova (criada ao enviar)</strong>
+                    <button type="button" class="secundario" id="btn-nova">Nova conversa</button></p>
+
+                <div class="roteiro" id="roteiro"></div>
+                <label class="campo">Pergunta
+                    <textarea name="pergunta" rows="2" required></textarea>
+                </label>
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="submit">Enviar</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+
+            <h3 class="titulo-saida">O log da sessão <span class="legenda">(o que está gravado, e o que ainda vai no prompt)</span></h3>
+            <div id="log"><p class="dica">Envie uma pergunta ou abra uma sessão.</p></div>
+            <div class="botoes">
+                <button type="button" class="secundario" id="btn-compactar-janela">Compactar agora (janela)</button>
+                <button type="button" class="secundario" id="btn-compactar-resumo">Compactar agora (com resumo)</button>
+            </div>
+            <div id="compactacao" class="saida" hidden></div>
+
+            <h3 class="titulo-saida">Buscar no log <span class="legenda">(<code>searchEvents</code>: varre inclusive o que saiu da visão)</span></h3>
+            <form id="form-busca" class="linha-opcoes">
+                <label class="campo">Palavras (separadas por vírgula)
+                    <input type="text" name="termos" placeholder="renda fixa, liquidez">
+                </label>
+                <label class="campo marcar"><input type="checkbox" name="todos" value="true"> todas as palavras</label>
+                <button type="submit" class="secundario">Buscar</button>
+            </form>
+            <div id="achados"></div>
+
+            <h3 class="titulo-saida">Sessões gravadas</h3>
+            <div id="sessoes"><th:block th:replace="~{:: sessoes}"></th:block></div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-sessoes: SessoesConfiguration — repositório JDBC + serviço (o schema o app cria: o repositório não cria)
+new ResourceDatabasePopulator(new ClassPathResource("org/springframework/ai/session/jdbc/schema-h2.sql")).execute(ds);
+SessionService sessoes = DefaultSessionService.builder()
+        .sessionRepository(JdbcSessionRepository.builder().dataSource(ds).build())
+        .defaultTimeToLive(Duration.ofDays(14))
+        .build();
+
+// ConversasService: dois advisors em um (SessionTurnAdvisor + SessionMemoryAdvisor), com compaction opcional
+List&lt;Advisor&gt; advisors = SessionAdvisors.builder(sessoes)
+        .compaction(new TurnCountTrigger(2),                                   // quando
+                WindowCompactionStrategy.builder()
+                        .lastTurns(1)                                          // quanto manter
+                        .summarizer(ChatModelSummarizer.builder(chatModel).build())   // opcional: resumir em vez de descartar
+                        .build())
+        .sessionIdInToolContext(true)                                          // para o recall achar a sessão
+        .build();
+
+ChatClient client = ChatClient.builder(chatModel)
+        .defaultAdvisors(advisors)
+        .defaultToolCallbacks(ToolCallbacks.from(SessionRecallTools.builder(sessoes).build()))   // conversation_search
+        .build();
+
+String resposta = client.prompt()
+        .system("...").user(pergunta)
+        .advisors(SessionAdvisors.session(sessaoId))      // a única coisa que muda entre conversas
+        .call().content();
+
+// o log
+sessoes.getEvents(id);                          // tudo, inclusive o que a compaction cobriu e as fronteiras
+sessoes.getEvents(id, EventFilter.active());    // a visão ativa: o que vai no prompt
+sessoes.searchEvents(id, EventQuery.keyword("renda fixa"));</code></pre>
+            <ul>
+                <li><strong>Log, não lista.</strong> A compaction não apaga: ela <em>acrescenta</em> um evento
+                    <code>COMPACTION</code> (a fronteira) que diz o que fica na visão. As linhas "fora da visão" da tabela
+                    continuam gravadas e pesquisáveis.</li>
+                <li><strong>Dois advisors.</strong> O <code>SessionTurnAdvisor</code> roda uma vez por chamada, fora do loop de
+                    ferramentas: cria a sessão, responde chamadas de ferramenta que ficaram sem resultado e dispara a
+                    compaction depois da resposta. O <code>SessionMemoryAdvisor</code> roda uma vez por rodada do modelo:
+                    monta o histórico a partir da visão ativa e grava as mensagens.</li>
+                <li><strong>O system prompt não é gravado.</strong> Vai em toda requisição (por padrão o
+                    <code>SessionService</code> recusa gravar mensagens de sistema).</li>
+                <li><strong>Resumir custa uma chamada.</strong> Com <code>ChatModelSummarizer</code> a compaction faz outra ida
+                    ao modelo, que a tela mostra à parte. Com a janela pura não há custo, mas também não há memória do que saiu.</li>
+                <li><strong>Recall é opcional e depende do modelo.</strong> <code>conversation_search</code> busca por palavras
+                    (não por significado) no log inteiro; o modelo precisa decidir chamar a ferramenta.</li>
+                <li><strong>Uma chamada por vez por sessão.</strong> O log tem versão otimista (<code>appendEvents</code> com a
+                    versão esperada), mas o advisor avisa que não distingue uma chamada abandonada de uma que ainda roda
+                    na mesma sessão.</li>
+                <li><strong>Listar sessões:</strong> a API não tem "listar tudo"; só <code>findByMetadata</code> pelos atributos
+                    indexados (por padrão o <code>principalName</code>). O Lab grava o mesmo principal em todas.</li>
+                <li>Testes: <code>ConversasServiceTest</code> confere, contra um H2 em memória e um servidor falso da OpenAI,
+                    a memória entre perguntas, o isolamento, a persistência entre dois <code>SessionService</code>, a janela, o
+                    resumo, o recall e a busca.</li>
+            </ul>
+            <p>Arquivos: <code>lab-sessoes/.../SessoesConfiguration.java</code>, <code>ConversasService.java</code>,
+                <code>ExemplosConversas.java</code> e <code>lab-app/.../web/SessoesController.java</code>. O banco fica em
+                <code>./dados/sessoes.mv.db</code> (propriedade <code>lab.sessoes.url</code>).</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li><strong>ChatMemory → Session.</strong> Na 1.x: <code>MessageWindowChatMemory</code> com um
+                    <code>ChatMemoryRepository</code> (<code>JdbcChatMemoryRepository</code>) e o
+                    <code>MessageChatMemoryAdvisor</code>, com <code>CONVERSATION_ID</code> na chamada. Na 2.x: um
+                    <code>SessionService</code> (repositório JDBC, em memória...) e <code>SessionAdvisors</code>, e a
+                    chamada leva <code>SessionAdvisors.session(id)</code>. A chave é a mesma
+                    (<code>MemoryAdvisor.CONVERSATION_ID</code>).</li>
+                <li><strong>Janela que descarta → compaction.</strong> O <code>MessageWindowChatMemory</code> cortava as
+                    mensagens mais antigas para sempre, sem aviso. Aqui o corte é uma decisão (gatilho + estratégia) gravada
+                    como evento, o que saiu continua no log, e pode virar resumo.</li>
+                <li><strong>Mensagens → eventos.</strong> Um evento tem id, tipo (<code>MESSAGE</code>,
+                    <code>COMPACTION</code>...), hora, metadados e a mensagem; mensagens de ferramenta ficam no log como
+                    qualquer outra, e o advisor mantém o prompt válido (sem chamada sem resposta).</li>
+                <li><strong>Recall é novo.</strong> O <code>ChatMemory</code> só devolvia a janela; para achar uma mensagem
+                    antiga era preciso outro repositório. A Session API traz a busca e a ferramenta
+                    <code>conversation_search</code>.</li>
+                <li><strong>Sessão tem dono e validade.</strong> <code>principalName</code> como atributo indexado e TTL
+                    (<code>expires_at</code>, <code>deleteExpiredSessions</code>), que o <code>ChatMemory</code> não modelava.</li>
+                <li><strong>Migração:</strong> a 2.1 ainda traz o <code>ChatMemory</code>, mas a Session API é o caminho novo.
+                    O módulo <code>spring-ai-session-jdbc</code> traz o schema para H2, PostgreSQL, MySQL, HSQLDB e SQL Server;
+                    com Spring Boot, o autoconfigure de sessão JDBC cria o schema e o <code>SessionService</code>.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Definições dos fragmentos: a página completa não as renderiza (th:remove); os controllers e o th:replace as usam. -->
+    <th:block th:remove="all">
+    <!-- Lista de sessões -->
+    <th:block th:fragment="sessoes">
+        <p class="dica" th:if="${sessoes.isEmpty()}">Nenhuma sessão gravada.</p>
+        <table class="tabela" th:if="${!sessoes.isEmpty()}">
+            <tr><th>Título</th><th>No log</th><th>Na visão</th><th>Turnos</th><th>Compactações</th><th>Criada</th><th>Expira</th><th></th></tr>
+            <tr th:each="s : ${sessoes}" th:attr="data-id=${s.id()},data-titulo=${s.titulo()}">
+                <td th:text="${s.titulo()}">título</td>
+                <td th:text="${s.eventosNoLog()}">0</td>
+                <td th:text="${s.eventosAtivos()}">0</td>
+                <td th:text="${s.turnosAtivos()}">0</td>
+                <td th:text="${s.compactacoes()}">0</td>
+                <td th:text="${s.criadaEm()}">data</td>
+                <td th:text="${s.expiraEm()}">data</td>
+                <td class="acoes">
+                    <button type="button" class="secundario js-abrir">Abrir</button>
+                    <button type="button" class="secundario js-excluir">Excluir</button>
+                </td>
+            </tr>
+        </table>
+    </th:block>
+
+    <!-- O log de eventos de uma sessão -->
+    <th:block th:fragment="log">
+        <p class="dica" th:if="${resumo == null}">Sessão não encontrada.</p>
+        <th:block th:if="${resumo != null}">
+            <p class="metricas" th:text="${resumo.eventosNoLog() + ' evento(s) no log · ' + resumo.eventosAtivos() + ' na visão ativa · ' + resumo.compactacoes() + ' compactação(ões)'}">resumo</p>
+            <table class="tabela eventos" th:attr="data-sessao=${resumo.id()}">
+                <tr><th>#</th><th>Hora</th><th>Tipo</th><th>Papel</th><th>Texto</th><th>Estado</th></tr>
+                <tr th:each="e : ${eventos}"
+                    th:classappend="${e.tipo() == 'COMPACTION'} ? 'fronteira' : (${e.ativo()} ? 'ativo' : 'fora')">
+                    <td th:text="${e.ordem()}">1</td>
+                    <td th:text="${e.hora()}">hora</td>
+                    <td th:text="${e.tipo()}">MESSAGE</td>
+                    <td th:text="${e.papel()}">usuário</td>
+                    <td class="texto-evento" th:text="${e.texto()}">texto</td>
+                    <td>
+                        <span class="estado" th:if="${e.tipo() == 'COMPACTION'}">fronteira</span>
+                        <span class="estado" th:if="${e.tipo() != 'COMPACTION' and e.ativo() and e.sintetico()}">resumo (na visão)</span>
+                        <span class="estado" th:if="${e.tipo() != 'COMPACTION' and e.ativo() and !e.sintetico()}">na visão</span>
+                        <span class="estado fora" th:if="${e.tipo() != 'COMPACTION' and !e.ativo()}">fora da visão</span>
+                    </td>
+                </tr>
+            </table>
+        </th:block>
+    </th:block>
+
+    <!-- Achados da busca -->
+    <th:block th:fragment="achados">
+        <p class="dica" th:if="${achados.isEmpty()}">Nada encontrado.</p>
+        <table class="tabela" th:if="${!achados.isEmpty()}">
+            <tr><th>Hora</th><th>Papel</th><th>Texto</th></tr>
+            <tr th:each="a : ${achados}">
+                <td th:text="${a.hora()}">hora</td>
+                <td th:text="${a.papel()}">papel</td>
+                <td class="texto-evento" th:text="${a.texto()}">texto</td>
+            </tr>
+        </table>
+    </th:block>
+
+    <!-- Resultado da compaction manual -->
+    <th:block th:fragment="compactacao">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${compactado}">
+            <p class="dica" th:if="${!compactado.alterou()}">Nada a compactar: os turnos da visão já cabem na janela pedida.</p>
+            <div class="card-compactacao" th:if="${compactado.alterou()}">
+                <strong th:text="${'Compaction ' + compactado.info().estrategia()}">estratégia</strong>:
+                <span th:text="${compactado.info().eventosCobertos() + ' evento(s) saíram da visão, ~' + compactado.info().tokensEconomizados() + ' tokens a menos, ' + compactado.preservados() + ' preservado(s).'}">resumo</span>
+                <div class="texto" th:each="t : ${compactado.info().resumo()}" th:text="${t}">resumo</div>
+            </div>
+            <th:block th:each="r : ${compactado.resumos()}">
+                <h4>Chamada do resumidor</h4>
+                <ul class="mensagens">
+                    <li th:each="m : ${r.prompt()}"><span class="papel" th:text="${m.papel()}">papel</span> <span th:text="${m.texto()}">texto</span></li>
+                </ul>
+            </th:block>
+        </th:block>
+    </th:block>
+
+    <!-- Fragmento devolvido por /enviar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <span hidden id="sessao-devolvida" th:if="${sessaoAtual != null}" th:attr="data-id=${sessaoAtual}"></span>
+        <th:block th:if="${envio}">
+            <span hidden id="sessao-devolvida" th:attr="data-id=${envio.sessaoId()}"></span>
+            <ul class="avisos" th:if="${!envio.avisos().isEmpty()}">
+                <li th:each="a : ${envio.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+            <p class="metricas" th:with="r=${envio.resposta()}"
+               th:text="${(envio.sessaoNova() ? 'sessão nova · ' : 'mesma sessão · ') + r.latenciaMs() + ' ms · tokens: ' + (r.tokensPrompt() ?: '?') + ' + ' + (r.tokensResposta() ?: '?') + ' · ' + (r.modelo() ?: '')}">métricas</p>
+            <h3 class="titulo-saida">Resposta</h3>
+            <div class="texto" th:text="${envio.resposta().texto()}">texto</div>
+
+            <div class="card-compactacao" th:if="${envio.compactacao() != null}">
+                <strong th:text="${'A compaction rodou (' + envio.compactacao().estrategia() + ')'}">compaction</strong>:
+                <span th:text="${envio.compactacao().eventosCobertos() + ' evento(s) saíram da visão, ~' + envio.compactacao().tokensEconomizados() + ' tokens a menos.'}">resumo</span>
+                <div class="texto" th:each="t : ${envio.compactacao().resumo()}" th:text="${t}">resumo</div>
+            </div>
+
+            <th:block th:if="${!envio.recall().isEmpty()}">
+                <h3 class="titulo-saida">Recall: o modelo procurou no log</h3>
+                <table class="tabela">
+                    <tr><th>Ferramenta</th><th>Argumentos</th><th>Resultado</th></tr>
+                    <tr th:each="c : ${envio.recall()}">
+                        <td th:text="${c.nome()}">conversation_search</td>
+                        <td th:text="${c.argumentos()}">args</td>
+                        <td class="texto-evento" th:text="${c.ok() ? c.resultado() : ('erro: ' + c.erro())}">resultado</td>
+                    </tr>
+                </table>
+            </th:block>
+
+            <h3 class="titulo-saida">O que o modelo recebeu <span class="legenda">(o prompt montado pelo SessionMemoryAdvisor, uma lista por ida ao modelo)</span></h3>
+            <details class="rodada" th:each="r : ${envio.rodadas()}" th:open="${r.ordem() == 1}">
+                <summary th:text="${'Ida ao modelo ' + r.ordem() + ' · ' + r.prompt().size() + ' mensagem(ns) · ' + r.latenciaMs() + ' ms'}">rodada</summary>
+                <ul class="mensagens">
+                    <li th:each="m : ${r.prompt()}"><span class="papel" th:text="${m.papel()}">papel</span> <span th:text="${m.texto()}">texto</span></li>
+                </ul>
+            </details>
+
+            <th:block th:if="${!envio.resumos().isEmpty()}">
+                <h3 class="titulo-saida">Chamada do resumidor <span class="legenda">(a compaction com resumo faz outra ida ao modelo)</span></h3>
+                <details class="rodada" th:each="r : ${envio.resumos()}" open>
+                    <summary th:text="${r.prompt().size() + ' mensagem(ns) · ' + r.latenciaMs() + ' ms'}">resumo</summary>
+                    <ul class="mensagens">
+                        <li th:each="m : ${r.prompt()}"><span class="papel" th:text="${m.papel()}">papel</span> <span th:text="${m.texto()}">texto</span></li>
+                    </ul>
+                </details>
+            </th:block>
+        </th:block>
+    </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-sessao');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const log = document.getElementById('log');
+        const sessoes = document.getElementById('sessoes');
+        const status = form.querySelector('.js-status');
+        const campoSessao = document.getElementById('sessao');
+        const rotulo = document.getElementById('sessao-rotulo');
+        const compactacao = document.getElementById('compactacao');
+
+        const texto = (r) => r.text();
+        const abrirSessao = (id, titulo) => {
+            campoSessao.value = id || '';
+            rotulo.textContent = id ? (titulo || id) : 'nova (criada ao enviar)';
+            document.getElementById('achados').innerHTML = '';
+            compactacao.hidden = true;
+            if (!id) { log.innerHTML = '<p class="dica">Envie uma pergunta para criar a sessão.</p>'; return Promise.resolve(); }
+            return fetch('/modulos/sessoes/log?id=' + encodeURIComponent(id)).then(texto).then((h) => { log.innerHTML = h; });
+        };
+        const atualizarLista = () => fetch('/modulos/sessoes/lista').then(texto).then((h) => { sessoes.innerHTML = h; });
+
+        const passos = document.getElementById('roteiro');
+        const carregarExemplo = (id) => {
+            const e = document.querySelector(`.js-exemplo[data-id="${id}"]`);
+            form.compactacao.value = e.dataset.compactacao;
+            form.gatilho.value = e.dataset.gatilho;
+            form.manter.value = e.dataset.manter;
+            form.recall.checked = e.dataset.recall === 'true';
+            document.querySelector('.js-explicacao-atual').textContent = e.querySelector('.js-explicacao').textContent;
+            passos.innerHTML = '';
+            e.querySelectorAll('.js-passo').forEach((p, i) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'secundario passo';
+                b.textContent = (i + 1) + '. ' + p.textContent;
+                b.addEventListener('click', () => { form.pergunta.value = p.textContent; form.pergunta.focus(); });
+                passos.appendChild(b);
+            });
+            form.pergunta.value = e.querySelector('.js-passo').textContent;
+            abrirSessao('', '');
+            resultado.textContent = '—';
+        };
+
+        document.getElementById('exemplo').addEventListener('change', (ev) => carregarExemplo(ev.target.value));
+        document.getElementById('btn-nova').addEventListener('click', () => { abrirSessao('', ''); resultado.textContent = '—'; });
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            corpo.set('recall', form.recall.checked ? 'true' : 'false');
+            status.textContent = 'aguardando o modelo…';
+            fetch('/modulos/sessoes/enviar', {method: 'POST', body: corpo}).then(texto)
+                .then((html) => {
+                    resultado.innerHTML = html;
+                    const devolvida = resultado.querySelector('#sessao-devolvida');
+                    if (devolvida && devolvida.dataset.id) {
+                        const id = devolvida.dataset.id;
+                        const titulo = campoSessao.value === id ? rotulo.textContent : form.pergunta.value.slice(0, 48);
+                        form.pergunta.value = '';
+                        return abrirSessao(id, titulo);
+                    }
+                })
+                .then(atualizarLista)
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+
+        sessoes.addEventListener('click', (ev) => {
+            const linha = ev.target.closest('tr[data-id]');
+            if (!linha) return;
+            if (ev.target.classList.contains('js-abrir')) {
+                resultado.textContent = '—';
+                abrirSessao(linha.dataset.id, linha.dataset.titulo);
+            } else if (ev.target.classList.contains('js-excluir')) {
+                fetch('/modulos/sessoes/excluir', {method: 'POST', body: new URLSearchParams({id: linha.dataset.id})})
+                    .then(texto).then((h) => { sessoes.innerHTML = h; });
+                if (campoSessao.value === linha.dataset.id) { abrirSessao('', ''); }
+            }
+        });
+
+        const compactar = (tipo) => {
+            if (!campoSessao.value) { return; }
+            if (!seletor.valido()) return;
+            const corpo = new URLSearchParams({sessao: campoSessao.value, compactacao: tipo, manter: form.manter.value,
+                provedor: seletor.provedor(), modelo: seletor.modelo()});
+            status.textContent = 'compactando…';
+            fetch('/modulos/sessoes/compactar', {method: 'POST', body: corpo}).then(texto)
+                .then((h) => { compactacao.innerHTML = h; compactacao.hidden = false; })
+                .then(() => abrirSessao(campoSessao.value, rotulo.textContent))
+                .then(atualizarLista)
+                .finally(() => { status.textContent = ''; });
+        };
+        document.getElementById('btn-compactar-janela').addEventListener('click', () => compactar('JANELA'));
+        document.getElementById('btn-compactar-resumo').addEventListener('click', () => compactar('RESUMO'));
+
+        document.getElementById('form-busca').addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!campoSessao.value) return;
+            const dados = new FormData(ev.target);
+            const q = new URLSearchParams({id: campoSessao.value, termos: dados.get('termos') || '',
+                todos: dados.get('todos') ? 'true' : 'false'});
+            fetch('/modulos/sessoes/buscar?' + q).then(texto).then((h) => { document.getElementById('achados').innerHTML = h; });
+        });
+
+        carregarExemplo(document.getElementById('exemplo').value);
+    </script>
+</main>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Decision · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 4 · Integração</p>
+    <h1>17 · Decision</h1>
+    <p class="lead">Muitas decisões de uma aplicação têm um conjunto pequeno e conhecido de resultados: sim ou não, uma
+        categoria, um nível numa escala. Um <code>DecisionModel</code> é feito para isso: você descreve os resultados
+        possíveis, ele escolhe um e diz <strong>com que probabilidade</strong> cada um acontece, e o
+        <em>seu código</em> decide o quanto de certeza basta para agir. Aqui, um ticket de suporte da Lab DTVM é
+        triado por quatro perguntas numa só chamada.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-decision">
+                <div class="linha-opcoes">
+                    <label class="campo">Provedor
+                        <select name="provedor" id="provedor">
+                            <option th:each="p : ${provedores}" th:if="${!p.decisao().isEmpty()}"
+                                    th:value="${p.id()}"
+                                    th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                                    th:disabled="${!p.disponivel()}"
+                                    th:attr="data-modelos=${#strings.listJoin(p.decisao(), ',')}">provedor</option>
+                        </select>
+                    </label>
+                    <label class="campo">Modelo de decisão
+                        <input name="modelo" id="modelo" list="modelos-decisao" autocomplete="off">
+                        <datalist id="modelos-decisao"></datalist>
+                    </label>
+                </div>
+                <p class="dica">Só a OpenAI (API Decisions, endpoint próprio) e o Ollama (<code>/v1/systemone</code>,
+                    modelos com a capacidade <code>decision</code>, como o <code>d1-omni</code>) têm
+                    <code>DecisionModel</code> aqui. No Ollama: <code>ollama pull d1-omni:600m</code>.</p>
+
+                <label class="campo">Ticket
+                    <textarea name="ticket" rows="4" required th:text="${tickets.get(0)}"></textarea>
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-ticket" th:each="t, i : ${tickets}"
+                            th:attr="data-texto=${t}" th:text="${'Ticket ' + (i.index + 1)}">Ticket</button>
+                </div>
+                <div class="linha-opcoes">
+                    <label class="campo">Confiança mínima no assunto (0 a 1)
+                        <input type="number" name="confiancaMinima" value="0.6" min="0" max="1" step="0.05">
+                    </label>
+                    <label class="campo">Limiar para escalar (0 a 1)
+                        <input type="number" name="limiarEscalar" value="0.7" min="0" max="1" step="0.05">
+                    </label>
+                </div>
+                <div class="linha-opcoes">
+                    <label class="marcar"><input type="checkbox" name="dadosDoCliente" value="true">
+                        Enviar também dados do cliente (<code>DecisionInput.fields</code>)</label>
+                    <label class="campo">Tickets abertos no mês
+                        <input type="number" name="ticketsNoMes" value="1" min="0">
+                    </label>
+                </div>
+                <div class="botoes">
+                    <button type="submit">Triar o ticket</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-decision: TriagemService
+DecisionResponse r = decisionModel.call(DecisionPrompt.builder()
+        .text(ticket)                                          // ou .fields(Map) / .conversation(List)
+        .question("assunto", ChoiceQuestion.builder().text("Qual é o assunto principal do ticket?")
+                .option("resgate", "Pedido, prazo ou valor de um resgate")
+                .option("cobranca", "Taxas ou uma cobrança que o cliente não reconhece")
+                .option("outro", "Qualquer outro assunto").build())
+        .question("urgencia", ScoreQuestion.of("Quão urgente é atender?", "baixa", "média", "alta", "crítica"))
+        .question("escalar", YesNoQuestion.builder().text("O cliente ameaça cancelar ou reclamar à CVM?")
+                .whenYes("O texto cita cancelamento, ouvidoria, Procon ou CVM").build())
+        .build());
+
+ChoiceAnswer assunto = r.getChoice("assunto");
+assunto.getValue();                 // "resgate", a opção mais provável
+assunto.getProbability();           // 0.88: a decisão de agir ou não é SUA
+assunto.getRankedOptions();         // todas, da mais para a menos provável
+r.getScore("urgencia").getNearestLevel();   // 2 (a posição de "alta")
+r.getYesNo("escalar").isYes(0.9);   // só "sim" se a probabilidade for pelo menos 0,9</code></pre>
+            <ul>
+                <li>Três tipos de pergunta: <code>YesNoQuestion</code> (probabilidade de "sim"),
+                    <code>ChoiceQuestion</code> (uma probabilidade por opção) e <code>ScoreQuestion</code> (uma escala
+                    ordenada). Todas as respostas de uma chamada partem da mesma entrada: perguntar mais uma coisa
+                    custa muito menos que outra chamada.</li>
+                <li>As probabilidades não são garantia de acerto e não se comparam entre modelos nem entre perguntas
+                    de redação diferente: escolha os limiares testando exemplos reais. A tela mostra as duas regras
+                    do código: <em>confiança mínima</em> (abaixo dela o ticket vai para uma pessoa) e <em>limiar de
+                    escalar</em>.</li>
+                <li>Um <code>ChoiceAnswer</code> sempre nomeia uma opção, mesmo que nenhuma sirva: por isso existe a
+                    opção "outro" e a regra da confiança mínima.</li>
+                <li>Modelos pequenos dependem das <em>descrições</em> das opções: descreva cada uma pela situação que
+                    cobre. Use um <code>LinkedHashMap</code> nos campos: a ordem pode mudar a resposta.</li>
+                <li>Um provedor pode recusar uma pergunta e responder as outras (<code>RefusalAnswer</code>); a
+                    chamada não falha.</li>
+            </ul>
+            <p>Arquivos: <code>lab-decision/.../TriagemService.java</code>,
+                <code>lab-provedores/.../FabricaDecisao.java</code> e
+                <code>lab-app/.../web/DecisionController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>O <code>DecisionModel</code> é novo na 2.1: não existia na 1.x. Antes, classificar um ticket era
+                    pedir texto livre a um <code>ChatModel</code>, ou saída estruturada
+                    (<code>.entity(...)</code> do módulo 4), e interpretar a resposta; aqui o resultado já vem como
+                    escolha entre opções conhecidas, com probabilidades.</li>
+                <li>Mais barato e rápido que um chat model fazendo a mesma pergunta, e sem o risco de uma resposta fora
+                    do formato.</li>
+                <li>A 2.1 usa decisões por dentro: <code>DecisionDocumentReranker</code> e
+                    <code>DecisionDocumentFilter</code> no RAG (módulo 12) e o <code>DecisionToolIndex</code> no Tool
+                    Search (módulo 7).</li>
+                <li>Guardrails com decisão (injeção de prompt, resposta sem apoio nos documentos) são o assunto do
+                    módulo 16.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragmento devolvido por /triar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+
+        <th:block th:if="${triagem}">
+            <p class="metricas">
+                <span th:text="${triagem.modeloDecisao()}">modelo</span> ·
+                <span th:text="${triagem.ms() + ' ms'}">0 ms</span> ·
+                <span th:text="${'tokens: ' + (triagem.tokens() ?: '?')}">tokens</span> ·
+                <span>uma chamada, quatro perguntas</span>
+            </p>
+
+            <h3 class="titulo-saida">O que o código decidiu</h3>
+            <div class="chunk">
+                <p class="chunk-cabecalho">
+                    <strong th:text="${triagem.encaminhamento().fila()}">fila</strong>
+                    <span class="selo" th:text="${'prioridade ' + triagem.encaminhamento().prioridade()}">prioridade</span>
+                    <span class="selo" th:if="${triagem.encaminhamento().escalar()}">escalado</span>
+                    <span class="selo selo-neutro" th:if="${triagem.encaminhamento().revisaoHumana()}">revisão humana</span>
+                </p>
+                <ul>
+                    <li th:each="m : ${triagem.encaminhamento().motivos()}" th:text="${m}">motivo</li>
+                </ul>
+            </div>
+
+            <h3 class="titulo-saida">O que o modelo respondeu</h3>
+            <div class="chunk" th:each="r : ${triagem.respostas()}">
+                <p class="chunk-cabecalho">
+                    <strong th:text="${r.nome()}">assunto</strong>
+                    <span class="selo selo-neutro" th:text="${r.tipo()}">tipo</span>
+                    <span th:if="${!r.recusada()}" th:text="${'→ ' + r.resultado()}">→ resgate</span>
+                    <span class="metricas" th:if="${r.confianca() != null}"
+                          th:text="${'confiança do provedor ' + #numbers.formatDecimal(r.confianca(), 1, 2)}">conf</span>
+                </p>
+                <p class="dica" th:text="${r.pergunta()}">pergunta</p>
+                <p class="erro" th:if="${r.recusada()}" th:text="${'Recusada: ' + (r.motivoRecusa() ?: 'sem motivo informado')}">recusa</p>
+                <table class="tabela" th:if="${!r.recusada()}">
+                    <tr th:each="b : ${r.barras()}">
+                        <td th:text="${b.rotulo()}" th:style="${b.escolhida() ? 'font-weight:600' : ''}">opção</td>
+                        <td style="min-width:14rem">
+                            <div th:if="${b.probabilidade() != null}"
+                                 th:style="${'height:.7rem;border-radius:3px;background:' + (b.escolhida() ? '#2f6fde' : '#b9c4d6') + ';width:' + (b.probabilidade() * 100) + '%'}"></div>
+                        </td>
+                        <td th:text="${b.probabilidade() != null ? #numbers.formatDecimal(b.probabilidade() * 100, 1, 1) + '%' : 'não informada'}">0%</td>
+                    </tr>
+                </table>
+            </div>
+        </th:block>
+    </th:block>
+
+    <script>
+        const form = document.getElementById('form-decision');
+        const provedor = document.getElementById('provedor');
+        const modelo = document.getElementById('modelo');
+        const lista = document.getElementById('modelos-decisao');
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        const atualizarModelos = () => {
+            const modelos = (provedor.selectedOptions[0]?.dataset.modelos || '').split(',').filter(Boolean);
+            lista.replaceChildren(...modelos.map((m) => Object.assign(document.createElement('option'), {value: m})));
+            modelo.value = modelos[0] || '';
+        };
+        provedor.addEventListener('change', atualizarModelos);
+        atualizarModelos();
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity()) return;
+            status.textContent = 'aguardando o modelo…';
+            fetch('/modulos/decision/triar', {method: 'POST', body: new URLSearchParams(new FormData(form))})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+        document.querySelectorAll('.js-ticket').forEach((b) =>
+            b.addEventListener('click', () => { form.ticket.value = b.dataset.texto; }));
+    </script>
+</main>
+</body>
+</html>

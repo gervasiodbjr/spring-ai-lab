@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.gervasiodbjr</groupId>
+        <artifactId>spring-ai-lab</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>lab-mcp</artifactId>
+    <name>Spring AI Lab :: MCP</name>
+    <description>Módulos 19 e 20 — MCP client (conecta a servidores externos) e MCP server (expõe as tools do Lab).</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-provedores</artifactId>
+        </dependency>
+        <!-- FerramentasLab (módulo 6) é o que o servidor MCP expõe; GravadorFerramentas grava a timeline do cliente -->
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-tools</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

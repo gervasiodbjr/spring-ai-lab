@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.gervasiodbjr</groupId>
+        <artifactId>spring-ai-lab</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>lab-tools</artifactId>
+    <name>Spring AI Lab :: Tools</name>
+    <description>Fase 2 — ferramentas: módulo 6 (Tool Calling). Os próximos módulos da fase entram aqui.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-provedores</artifactId>
+        </dependency>
+        <!-- RespostaChat: texto, tokens e latência de uma chamada -->
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-chat</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <!-- Módulo 7: ToolSearchToolCallingAdvisor e os índices (regex, lucene) -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-tool-search-advisor</artifactId>
+        </dependency>
+        <!-- opcional no spring-ai-tool-search-tool: o LuceneToolIndex só funciona com ele no classpath -->
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-core</artifactId>
+            <version>9.12.3</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

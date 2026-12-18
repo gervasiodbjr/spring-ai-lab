@@ -1,0 +1,195 @@
+spring:
+  application:
+    name: spring-ai-lab
+  threads:
+    virtual:
+      enabled: true
+  servlet:
+    multipart:
+      # Módulo 5 (multimodal): o padrão de 1MB recusaria fotos de celular. Cada provedor ainda tem o próprio
+      # limite por imagem: confira na documentação dele. Módulo 15: a transcrição da OpenAI aceita até 25MB.
+      max-file-size: 25MB
+      max-request-size: 30MB
+  ai:
+    model:
+      # Desliga os ChatModels da autoconfig: cada starter ativaria só UM provedor (o escolhido aqui).
+      # Os ChatModels do Lab são montados pelo lab-provedores a partir de lab.ai.* (abaixo),
+      # para que vários provedores e modelos convivam no mesmo app.
+      chat: none
+    # O padrão é 10 tentativas com backoff x5 a partir de 2s: com o Ollama fora, o .call() ficaria
+    # minutos esperando. No Lab o erro aparece rápido; o módulo 16 (Resilience) volta a esse assunto.
+    # Vale para Ollama e Gemini; OpenAI e Anthropic usam o retry dos próprios SDKs.
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
+    mcp:
+      server:
+        # Módulo 20: o Lab como servidor MCP (Streamable HTTP em /mcp), com as @McpTool de ServidorMcpLab.
+        name: lab-dtvm
+        version: 0.1.0
+        instructions: >-
+          Ferramentas da Lab DTVM, uma administradora de fundos fictícia: listar fundos, consultar a cotação
+          de um fundo e ver a posição de um cliente. Todos os dados são sintéticos e só de leitura.
+        protocol: streamable
+      client:
+        # Módulo 19: as conexões ficam em lab.mcp.conexoes e abrem sob demanda, pela tela. Sem conexões em
+        # spring.ai.mcp.client.*, a autoconfig do starter não conecta nada na partida.
+        request-timeout: 30s
+    ollama:
+      # Usado pela autoconfig de embeddings do Ollama (módulos 12–14). O chat usa lab.ai.provedores.ollama.
+      base-url: http://localhost:11434
+      embedding:
+        model: nomic-embed-text
+      init:
+        # never: o app sobe mesmo sem o Ollama no ar. Baixe os modelos antes com `ollama pull`.
+        pull-model-strategy: never
+
+# ---------------------------------------------------------------------------------------------
+# Provedores e modelos do Lab.
+#   tipo:       ollama | openai | anthropic | gemini   (openai serve para qualquer API compatível)
+#   modelos:    o 1º é o padrão; a tela também aceita digitar outro nome
+#   api-key:    SEMPRE por variável de ambiente; provedor sem chave aparece desabilitado na tela
+#   habilitado: false esconde o provedor mesmo com chave
+#   embeddings: modelos de embedding (módulos 12 a 14); a Anthropic não tem EmbeddingModel no Spring AI
+#   midia:      modelos de imagem, fala e transcrição (módulo 15). No Lab, os tipos openai e gemini os têm;
+#               ollama e anthropic não têm ImageModel, TextToSpeechModel nem TranscriptionModel no Spring AI.
+# Os nomes de modelo são exemplos de dez/2026: confira no console de cada provedor.
+# ---------------------------------------------------------------------------------------------
+lab:
+  cache:                                  # módulo 13: o cache semântico em memória não precisa de nada
+    redis:
+      habilitado: ${LAB_REDIS_HABILITADO:false}   # true liga a opção "Redis" da tela (docker compose up -d redis)
+      host: ${LAB_REDIS_HOST:localhost}
+      porta: ${LAB_REDIS_PORTA:6379}
+  mcp:                                    # módulo 19: servidores MCP a que o cliente pode se conectar
+    conexoes:
+      lab-local:
+        nome: Lab DTVM (este app, módulo 20)
+        tipo: http
+        descricao: O servidor MCP do módulo 20, no próprio app, por Streamable HTTP. Não precisa de nada instalado.
+        url: http://localhost:{porta}
+        endpoint: /mcp
+      filesystem:
+        nome: Filesystem (servidor oficial, via npx)
+        tipo: stdio
+        descricao: >-
+          Servidor de referência do MCP para arquivos, limitado à pasta abaixo. Precisa de Node.js (npx), que baixa
+          o pacote na primeira conexão. Ele também oferece ferramentas de escrita: na tela, marque só as de leitura.
+        comando: npx
+        args:
+          - -y
+          - "@modelcontextprotocol/server-filesystem"
+          - ${LAB_MCP_PASTA:./docs}
+        habilitado: ${LAB_MCP_FILESYSTEM:true}
+      github:
+        nome: GitHub (via npx)
+        tipo: stdio
+        descricao: >-
+          Servidor MCP do GitHub. Precisa de Node.js e de um token de acesso pessoal na variável GITHUB_TOKEN
+          (use um token só de leitura).
+        comando: npx
+        args:
+          - -y
+          - "@modelcontextprotocol/server-github"
+        env:
+          GITHUB_PERSONAL_ACCESS_TOKEN: ${GITHUB_TOKEN:}
+  ai:
+    padrao: ollama     # provedor usado quando a tela não escolhe e pelo ChatClient.Builder injetado
+    provedores:
+      ollama:
+        tipo: ollama
+        nome: Ollama ${OLLAMA_BASE_URL:local}
+        base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+        # Sem streaming, o Ollama só responde depois de gerar tudo (e de carregar o modelo, na 1ª chamada).
+        # O padrão do cliente HTTP (10s) derrubava a chamada com ReadTimeoutException.
+        read-timeout: ${OLLAMA_READ_TIMEOUT:300s}
+        modelos:
+          - granite4.2:3b
+          - embeddinggemma:latest
+        embeddings:                      # módulos 12 a 14; baixe com `ollama pull`
+          - embeddinggemma:latest
+          - nomic-embed-text
+        decisao:                         # módulo 17: precisa de Ollama 0.40.4+; baixe com `ollama pull d1-omni:600m`
+          - d1-omni:600m
+          - d1-omni:2b
+
+      openai:
+        tipo: openai
+        nome: OpenAI
+        api-key: ${OPENAI_API_KEY:}
+        # Os modelos atuais da OpenAI recusam max_tokens: o maxTokens portável vai como max_completion_tokens.
+        max-completion-tokens: true
+        # ...e só aceitam a temperatura padrão (1): a temperatura da tela não é enviada.
+        aceita-temperatura: false
+        modelos:
+          - gpt-6.3-astra
+          - gpt-6.2-sol
+          - gpt-5.6-luna
+        midia:
+          imagem:
+            - gpt-image-2.6-flare
+            - gpt-image-2
+            - dall-e-3
+          fala:
+            - gpt-4o-mini-tts
+            - tts-1
+            - tts-1-hd
+          transcricao:
+            - gpt-4o-transcribe
+            - gpt-4o-mini-transcribe
+            - whisper-1
+        embeddings:
+          - text-embedding-3-small
+          - text-embedding-3-large
+        decisao:                         # módulo 17: a API Decisions é um endpoint à parte do chat
+          - gpt-6-luna
+
+      anthropic:
+        tipo: anthropic
+        nome: Anthropic
+        api-key: ${ANTHROPIC_API_KEY:}
+        modelos:
+          - claude-sonnet-5-5
+          - claude-haiku-5-5
+          - claude-opus-5-5
+
+      gemini:
+        tipo: gemini
+        nome: Google Gemini
+        api-key: ${GEMINI_API_KEY:}      # chave do Google AI Studio
+        modelos:
+          - gemini-4-carbon
+          - gemini-4-neon
+          - gemini-4-hydrogen
+        midia:                           # spring-ai-google-genai-image, -tts e -transcription
+          imagem:
+            - gemini-3.1-flash-image
+            - gemini-3-pro-image
+            - gemini-2.5-flash-image
+          fala:                          # o padrão do Spring AI (gemini-2.5-flash-tts) não existe na Developer API
+            - gemini-2.5-flash-preview-tts   # 1º: segue as instruções de fala; o 3.8 as leu em voz alta (17/12/2026)
+            - gemini-2.5-pro-preview-tts
+            - gemini-3.8-flash-tts
+            - gemini-3.8-flash-lite-tts
+          transcricao:
+            - gemini-3.5-transcribe
+        embeddings:                      # spring-ai-google-genai-embedding
+          - gemini-embedding-001
+
+      openrouter:
+        tipo: openai                     # OpenRouter fala a API da OpenAI: só muda a base-url
+        nome: OpenRouter
+        base-url: https://openrouter.ai/api/v1
+        api-key: ${OPENROUTER_API_KEY:}
+        modelos:
+          - anthropic/claude-sonnet-5.5
+          - openai/gpt-6.3-astra
+          - google/gemini-4-carbon
+          - deepseek/deepseek-v4.1-flash
+          - meta-llama/llama-4-maverick
+
+server:
+  port: 8080

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Aprovação humana · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 2 · Ferramentas e estado</p>
+    <h1>8 · Aprovação humana <span class="selo-novo">2.x</span></h1>
+    <p class="lead"><strong>Tool Call Confirmation</strong>: ferramentas que mudam o mundo (emitir uma ordem) podem exigir
+        que uma pessoa aprove antes de rodar. Quando o modelo pede a chamada, o Spring AI <em>pausa</em> e devolve a
+        resposta ao app; nada executa até a decisão. Peça uma ordem, veja a pausa, aprove ou recuse, e confira o livro de
+        ordens.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <div hidden class="js-exemplo" th:each="e : ${exemplos}" th:attr="data-id=${e.id()},data-politica=${e.politica()}">
+                <textarea class="js-pergunta" th:text="${e.pergunta()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+            </div>
+
+            <form id="form-confirmacao">
+                <div class="linha-opcoes">
+                    <label class="campo">Exemplo
+                        <select id="exemplo">
+                            <option th:each="e : ${exemplos}" th:value="${e.id()}" th:text="${e.titulo()}">exemplo</option>
+                        </select>
+                    </label>
+                    <label class="campo">Política de confirmação
+                        <select name="politica" id="politica">
+                            <option value="METADATA">fromToolMetadata() — só requiresConfirmation (padrão)</option>
+                            <option value="TODAS">forTools(todas) — confirmar tudo</option>
+                            <option value="NENHUMA">none() — nenhuma (perigoso)</option>
+                        </select>
+                    </label>
+                </div>
+                <p class="dica js-explicacao-atual"></p>
+
+                <label class="campo">Pedido
+                    <textarea name="pergunta" rows="2" required></textarea>
+                </label>
+                <p class="campo">Ferramentas (<span class="selo-confirma">confirma</span> = <code>requiresConfirmation = true</code>)</p>
+                <div class="chips">
+                    <span class="chip" th:each="f : ${ferramentas}">
+                        <span th:text="${f.nome()}">nome</span><span class="selo-confirma" th:if="${f.exigeConfirmacao()}">confirma</span>
+                    </span>
+                </div>
+
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="submit">Enviar</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+
+            <h3 class="titulo-saida">Livro de ordens (o efeito que a aprovação protege)</h3>
+            <div id="ordens"><th:block th:replace="~{:: ordens}"></th:block></div>
+            <div class="botoes"><button type="button" id="btn-limpar" class="secundario">Limpar o livro</button></div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-tools: OrdensLab — a ferramenta marca no ToolMetadata que exige confirmação
+@Tool(name = "emitirOrdem", requiresConfirmation = true, description = "Emite uma ordem ...")
+public Ordem emitirOrdem(String codigoCliente, String fundo, String tipo, BigDecimal valor) { ... }
+
+// AprovacaoService: a política mora no ToolCallingManager, e o advisor usa esse manager
+ToolCallingManager gerente = ToolCallingManager.builder()
+        .toolCallConfirmationPolicy(ToolCallConfirmationPolicy.fromToolMetadata())   // padrão
+        // .toolCallConfirmationPolicy(ToolCallConfirmationPolicy.forTools("emitirOrdem", "cancelarOrdem"))
+        // .toolCallConfirmationPolicy(ToolCallConfirmationPolicy.none())
+        .build();
+
+ChatClient client = ChatClient.builder(chatModel)
+        .defaultToolCallbacks(ferramentas)
+        .defaultAdvisors(ToolCallingAdvisor.builder().toolCallingManager(gerente).build())
+        .build();
+
+// 1) A resposta pausada é uma ChatResponse comum: nada executou
+ChatResponse resposta = client.prompt().messages(conversa).call().chatResponse();
+if (ToolCallDecisions.isAwaitingDecision(resposta)) {
+    List&lt;String&gt; chaves = ToolCallDecisions.awaitingDecision(resposta);   // id da chamada, ou #0, #1...
+    // o app guarda `conversa` e `resposta` e mostra as chamadas a uma pessoa
+}
+
+// 2) A decisão: uma por chamada da resposta (as não sinalizadas também)
+ToolCallDecisions decisoes = ToolCallDecisions.of(
+        ToolCallDecision.allow("call_1"),
+        ToolCallDecision.deny("call_2", "O gestor não autorizou."));   // o texto volta ao modelo
+
+// 3) Retomar: executa as aprovadas, devolve as recusadas como resultado e continua a conversa
+ToolCallingChatOptions opcoes = ToolCallingChatOptions.builder().toolCallbacks(ferramentas).build();
+ToolExecutionResult execucao = gerente.executeToolCalls(new Prompt(conversa, opcoes), resposta, decisoes);
+ChatResponse final = client.prompt().messages(execucao.conversationHistory()).call().chatResponse();</code></pre>
+            <ul>
+                <li><strong>A resposta inteira pausa.</strong> Se o modelo pedir uma leitura e a <code>emitirOrdem</code> na
+                    mesma resposta, nenhuma roda antes da decisão; e a decisão cobre todas as chamadas da resposta.
+                    Experimente o exemplo "Resposta com várias chamadas". A tela marca as que a política sinalizou.</li>
+                <li><strong>O Spring AI não guarda estado.</strong> A pausa é uma resposta normal e a retomada é outra
+                    requisição: o app guarda a conversa e a resposta pausada (aqui, em memória, por pendência; um app real
+                    persistiria). A pendência é removida ao decidir: o framework não impede aplicar a mesma decisão duas
+                    vezes, nem autentica quem aprova.</li>
+                <li><strong>Recusar não é erro.</strong> O motivo volta ao modelo como resultado da ferramenta
+                    (<code>ToolCallDecision.DEFAULT_DENY_MESSAGE</code> se vazio), e ele responde com base nele. Decisão
+                    faltando, na tela, vira recusa.</li>
+                <li><strong>Várias rodadas.</strong> Se o turno rodou ferramentas livres antes de pausar, a resposta
+                    pausada traz só a última resposta do modelo: as rodadas anteriores não vão na retomada, a menos que
+                    uma memória de conversa as guarde (módulo 9).</li>
+                <li><strong>Política <code>none()</code></strong> ignora o <code>requiresConfirmation</code>. Na tela, a
+                    ordem sai sem aprovação, com um aviso. Em Spring Boot, a propriedade
+                    <code>spring.ai.tools.confirmation.enabled=false</code> tem o mesmo efeito para todas as ferramentas.</li>
+                <li>Teste: <code>AprovacaoServiceTest</code> confere, contra um servidor falso da OpenAI, que nada executa
+                    antes da decisão, o que o modelo recebe ao aprovar e ao recusar, a pausa com várias chamadas, as três
+                    políticas e a pendência de uso único.</li>
+            </ul>
+            <p>Arquivos: <code>lab-tools/.../AprovacaoService.java</code>, <code>OrdensLab.java</code>,
+                <code>LivroDeOrdens.java</code>, <code>ExemplosAprovacao.java</code> e
+                <code>lab-app/.../web/AprovacaoController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>Novo na 2.1: <code>@Tool(requiresConfirmation = true)</code> (ou
+                    <code>ToolMetadata.builder().requiresConfirmation(true)</code> numa <code>FunctionToolCallback</code>),
+                    <code>ToolCallConfirmationPolicy</code>, <code>ToolCallDecisions</code>/<code>ToolCallDecision</code> e
+                    <code>ToolCallingManager.executeToolCalls(prompt, resposta, decisões)</code>. Na 1.x não havia
+                    aprovação embutida: o app precisava desligar a execução interna de ferramentas
+                    (<code>internalToolExecutionEnabled(false)</code>) e executar as chamadas por conta própria.</li>
+                <li>Depende da arquitetura da 2.x, em que o loop de ferramentas é um advisor
+                    (<code>ToolCallingAdvisor</code>): é ele quem captura a pausa e devolve a resposta ao chamador.
+                    <code>ToolCallConfirmationRequiredException</code> é o sinal entre o gerente e o advisor.</li>
+                <li>Com Spring Boot, o <code>ToolCallingManager</code> autoconfigurado já respeita
+                    <code>requiresConfirmation</code>; <code>spring.ai.tools.confirmation.tools=a,b</code> e beans
+                    <code>ToolCallConfirmationPolicy</code> só <em>acrescentam</em> confirmações. O Lab monta o gerente à mão
+                    para poder trocar a política por requisição.</li>
+                <li>Streaming: o texto sai normalmente e as chaves aguardando decisão vêm no último pedaço
+                    (<code>ToolCallDecisions.awaitingDecision(ultimo)</code>). Esta tela usa só <code>.call()</code>.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Livro de ordens -->
+    <th:block th:fragment="ordens">
+        <p class="dica" th:if="${ordens.isEmpty()}">Nenhuma ordem emitida.</p>
+        <table class="tabela" th:if="${!ordens.isEmpty()}">
+            <tr><th>Nº</th><th>Cliente</th><th>Fundo</th><th>Tipo</th><th>Valor (R$)</th><th>Status</th><th>Emitida em</th></tr>
+            <tr th:each="o : ${ordens}">
+                <td th:text="${o.numero()}">ORD-0001</td>
+                <td th:text="${o.codigoCliente()}">C001</td>
+                <td th:text="${o.fundo()}">fundo</td>
+                <td th:text="${o.tipo()}">APLICACAO</td>
+                <td th:text="${#numbers.formatDecimal(o.valor(), 1, 'POINT', 2, 'COMMA')}">0,00</td>
+                <td th:text="${o.status()}" th:classappend="${o.status() == 'CANCELADA'} ? 'cancelada'">REGISTRADA</td>
+                <td th:text="${o.emitidaEm()}">data</td>
+            </tr>
+        </table>
+    </th:block>
+
+    <!-- Fragmento devolvido por /enviar e /decidir -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${resultado}">
+            <ul class="avisos" th:if="${!resultado.avisos().isEmpty()}">
+                <li th:each="a : ${resultado.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+
+            <h3 class="titulo-saida">Passos</h3>
+            <ol class="passos">
+                <li th:each="p : ${resultado.passos()}" th:classappend="${p.tipo()}">
+                    <strong th:text="${p.titulo()}">passo</strong>
+                    <div class="detalhe" th:if="${p.detalhe() != ''}" th:text="${p.detalhe()}">detalhe</div>
+                </li>
+            </ol>
+
+            <form class="pendente-card js-decisao" th:if="${resultado.pausado()}">
+                <h3>Aguardando a sua decisão</h3>
+                <input type="hidden" name="id" th:value="${resultado.idPendencia()}">
+                <p class="dica" th:if="${resultado.textoParcial() != null and resultado.textoParcial() != ''}"
+                   th:text="${'O modelo disse: ' + resultado.textoParcial()}">texto</p>
+                <div class="chamada-pendente" th:each="c : ${resultado.chamadas()}">
+                    <span class="nome" th:text="${c.nome()}">emitirOrdem</span>
+                    <span class="selo-confirma" th:if="${c.exigeConfirmacao()}">exige confirmação</span>
+                    <span class="legenda" th:unless="${c.exigeConfirmacao()}">não exige, mas a resposta inteira pausou</span>
+                    <pre th:text="${c.argumentos()}">{}</pre>
+                    <div class="decisao">
+                        <label><input type="radio" th:name="${'decisao.' + c.chave()}" value="APROVAR"> Aprovar</label>
+                        <label><input type="radio" th:name="${'decisao.' + c.chave()}" value="RECUSAR" checked> Recusar</label>
+                        <input type="text" th:name="${'motivo.' + c.chave()}" placeholder="motivo da recusa (volta ao modelo)">
+                    </div>
+                </div>
+                <div class="botoes"><button type="submit">Enviar decisão</button></div>
+            </form>
+
+            <th:block th:if="${resultado.resposta() != null}">
+                <h3 class="titulo-saida">Resposta final</h3>
+                <p class="metricas" th:with="r=${resultado.resposta()}"
+                   th:text="${r.latenciaMs() + ' ms · tokens: ' + (r.tokensPrompt() ?: '?') + ' + ' + (r.tokensResposta() ?: '?') + ' · ' + (r.modelo() ?: '')}">métricas</p>
+                <div class="texto" th:text="${resultado.resposta().texto()}">texto</div>
+            </th:block>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-confirmacao');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const ordens = document.getElementById('ordens');
+        const status = form.querySelector('.js-status');
+
+        const atualizarOrdens = () => fetch('/modulos/confirmacao-tool/ordens').then((r) => r.text())
+            .then((html) => { ordens.innerHTML = html; });
+
+        const enviar = (caminho, corpo, mensagem) => {
+            status.textContent = mensagem;
+            return fetch(caminho, {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .then(atualizarOrdens)
+                .finally(() => { status.textContent = ''; });
+        };
+
+        const carregarExemplo = (id) => {
+            const e = document.querySelector(`.js-exemplo[data-id="${id}"]`);
+            form.pergunta.value = e.querySelector('.js-pergunta').value;
+            form.politica.value = e.dataset.politica;
+            document.querySelector('.js-explicacao-atual').textContent = e.querySelector('.js-explicacao').textContent;
+            resultado.textContent = '—';
+        };
+
+        document.getElementById('exemplo').addEventListener('change', (ev) => carregarExemplo(ev.target.value));
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            enviar('/modulos/confirmacao-tool/enviar', corpo, 'aguardando o modelo…');
+        });
+        // O formulário de decisão é criado dentro do resultado: delegação de evento.
+        resultado.addEventListener('submit', (ev) => {
+            if (!ev.target.classList.contains('js-decisao')) return;
+            ev.preventDefault();
+            enviar('/modulos/confirmacao-tool/decidir', new URLSearchParams(new FormData(ev.target)),
+                'aplicando a decisão e continuando a conversa…');
+        });
+        document.getElementById('btn-limpar').addEventListener('click', () => {
+            fetch('/modulos/confirmacao-tool/ordens/limpar', {method: 'POST'}).then((r) => r.text())
+                .then((html) => { ordens.innerHTML = html; });
+        });
+
+        carregarExemplo(document.getElementById('exemplo').value);
+    </script>
+</main>
+</body>
+</html>

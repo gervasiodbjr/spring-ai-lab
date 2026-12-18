@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Troca de provedor · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 1 · Fundamentos</p>
+    <h1>2 · Troca de provedor</h1>
+    <p class="lead"><strong>Portable Model API</strong> — o mesmo prompt e as mesmas <code>ChatOptions</code>
+        portáveis em vários provedores lado a lado. O código Java é um só: muda apenas o <code>ChatModel</code>
+        por trás do <code>ChatClient</code>. Compare respostas, latência e tokens.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-comparar">
+                <label class="campo">System
+                    <textarea name="system" rows="2">Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Responda em português do Brasil.</textarea>
+                </label>
+                <label class="campo">Mensagem
+                    <textarea name="mensagem" rows="3" required>Em até 3 frases: qual a diferença entre um fundo de renda fixa e um multimercado?</textarea>
+                </label>
+                <div class="opcoes-portaveis">
+                    <label>temperature
+                        <input type="number" name="temperatura" min="0" max="2" step="0.1" value="0.7"
+                               placeholder="padrão do provedor">
+                    </label>
+                    <label>maxTokens
+                        <input type="number" name="maxTokens" min="1" step="1" value="1024"
+                               placeholder="padrão do provedor">
+                    </label>
+                    <span class="dica">Campo vazio = não envia a opção (vale o padrão de cada provedor).</span>
+                </div>
+                <div class="botoes">
+                    <button type="submit">Comparar</button>
+                    <button type="button" id="btn-adicionar" class="secundario">+ coluna</button>
+                </div>
+            </form>
+
+            <!-- Uma coluna por provedor disponível; dá para trocar provedor/modelo, remover e adicionar. -->
+            <div id="colunas" class="comparacao">
+                <div class="coluna" th:each="p : ${provedores}" th:if="${p.disponivel()}">
+                    <div class="coluna-topo">
+                        <div th:replace="~{fragments/seletor-modelo :: seletor(${p.id()})}"></div>
+                        <button type="button" class="remover" title="Remover coluna">×</button>
+                    </div>
+                    <p class="metricas js-status"></p>
+                    <div class="saida js-resultado">—</div>
+                </div>
+            </div>
+
+            <template id="modelo-coluna">
+                <div class="coluna">
+                    <div class="coluna-topo">
+                        <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                        <button type="button" class="remover" title="Remover coluna">×</button>
+                    </div>
+                    <p class="metricas js-status"></p>
+                    <div class="saida js-resultado">—</div>
+                </div>
+            </template>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-chat: TrocaProvedorService — o mesmo código para qualquer provedor
+public RespostaChat perguntar(String provedor, String modelo, String system, String mensagem,
+                              OpcoesPortaveis opcoes) {
+    ChatOptions.Builder&lt;?&gt; portaveis = ChatOptions.builder();     // opções que todos entendem
+    if (opcoes.temperatura() != null) portaveis.temperature(opcoes.temperatura());
+    if (opcoes.maxTokens() != null)   portaveis.maxTokens(opcoes.maxTokens());
+
+    ChatResponse resposta = provedores.chatClientBuilder(provedor, modelo).build()  // só o ChatModel muda
+            .prompt()
+            .options(portaveis)          // mescladas com as opções padrão do ChatModel (modelo, chave...)
+            .system(system)
+            .user(mensagem)
+            .call().chatResponse();
+    return RespostaChat.de(resposta, latencia);   // texto, modelo e tokens: mesmo formato para todos
+}</code></pre>
+            <p>Cada implementação traduz as opções portáveis para a sua API. Conferido no
+                <code>TrocaProvedorServiceTest</code>, com um servidor HTTP falso que grava o JSON enviado:</p>
+            <table class="tabela">
+                <thead><tr><th>ChatOptions</th><th>OpenAI / OpenRouter</th><th>Ollama</th><th>Anthropic</th></tr></thead>
+                <tbody>
+                <tr><td><code>temperature</code></td><td><code>temperature</code></td><td><code>options.temperature</code></td>
+                    <td><em>descartada</em> (API 2026-10-21)</td></tr>
+                <tr><td><code>maxTokens</code></td><td><code>max_tokens</code>, ou <code>max_completion_tokens</code> com <code>max-completion-tokens: true</code> no yaml (exigido pelos modelos atuais da OpenAI)</td><td><code>options.num_predict</code></td>
+                    <td><code>max_tokens</code></td></tr>
+                <tr><td>modelo do yaml</td><td><code>model</code></td><td><code>model</code></td><td><code>model</code></td></tr>
+                </tbody>
+            </table>
+            <p>Arquivos: <code>lab-chat/.../TrocaProvedorService.java</code>,
+                <code>lab-app/.../web/TrocaProvedorController.java</code> e
+                <code>lab-provedores/.../FabricaChatModel.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>Na 2.1.1, <code>prompt().options(...)</code> recebe um <code>ChatOptions.Builder</code>; na 1.x
+                    recebia um <code>ChatOptions</code> já construído.</li>
+                <li>OpenAI e Anthropic usam os SDKs oficiais; chave e <code>baseUrl</code> ficam nas
+                    <code>ChatOptions</code> específicas de cada um (<code>OpenAiChatOptions</code>,
+                    <code>AnthropicChatOptions</code>), não mais em <code>OpenAiApi</code>/<code>AnthropicApi</code>.</li>
+                <li>Anthropic: <code>temperature</code>, <code>topP</code> e <code>topK</code> são ignorados (a API
+                    2026-10-21 não os aceita). Na 1.x, com a API antiga, eram enviados.</li>
+                <li>Modelos de raciocínio (OpenAI atuais, Gemini 4) contam os tokens de "pensamento" no limite:
+                    com <code>maxTokens</code> baixo a resposta pode sair vazia (<code>finishReason</code> de limite).</li>
+                <li><code>spring.ai.model.chat</code> escolhe uma única autoconfig de chat. Para comparar provedores no
+                    mesmo app, os ChatModels são montados à mão (<code>lab-provedores</code>).</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragmento devolvido pelo POST /modulos/troca-provedor/call (uma coluna) -->
+    <th:block th:fragment="resultado">
+        <ul class="avisos" th:if="${avisos != null and !avisos.isEmpty()}">
+            <li th:each="aviso : ${avisos}" th:text="${aviso}">aviso</li>
+        </ul>
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${resposta}">
+            <p class="metricas">
+                <span th:text="${resposta.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${'tokens: ' + (resposta.tokensPrompt() ?: '?') + ' + '
+                        + (resposta.tokensResposta() ?: '?')}">tokens</span> ·
+                <span th:text="${resposta.modelo() ?: ''}">modelo</span>
+                <th:block th:if="${resposta.motivoFim()}"> ·
+                    <span th:text="${'fim: ' + resposta.motivoFim()}">fim: STOP</span></th:block>
+            </p>
+            <ul class="avisos" th:if="${resposta.cortadaPorLimite()}">
+                <li th:if="${#strings.isEmpty(resposta.texto())}">O limite de tokens acabou antes de sair texto.
+                    Modelos com raciocínio interno gastam tokens "pensando": aumente o maxTokens.</li>
+                <li th:unless="${#strings.isEmpty(resposta.texto())}">Resposta cortada pelo limite de tokens.</li>
+            </ul>
+            <div class="texto" th:text="${resposta.texto()}">texto</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const colunas = document.getElementById('colunas');
+        const form = document.getElementById('form-comparar');
+
+        const ligarColuna = (coluna) => {
+            coluna.seletor = ligarSeletorModelo(coluna.querySelector('.seletor-modelo'));
+            coluna.querySelector('.remover').addEventListener('click', () => coluna.remove());
+        };
+        colunas.querySelectorAll('.coluna').forEach(ligarColuna);
+
+        document.getElementById('btn-adicionar').addEventListener('click', () => {
+            const coluna = document.getElementById('modelo-coluna').content.firstElementChild.cloneNode(true);
+            colunas.appendChild(coluna);
+            ligarColuna(coluna);
+        });
+
+        // Dispara uma requisição por coluna, todas ao mesmo tempo: cada uma mostra quando o seu provedor respondeu.
+        form.addEventListener('submit', (evento) => {
+            evento.preventDefault();
+            const todas = [...colunas.querySelectorAll('.coluna')];
+            if (!form.reportValidity() || !todas.every((c) => c.seletor.valido())) return;
+
+            const base = new FormData(form);
+            for (const chave of ['temperatura', 'maxTokens']) {
+                if (!base.get(chave)) base.delete(chave);     // vazio = não envia a opção
+            }
+            todas.forEach((coluna) => {
+                const corpo = new URLSearchParams(base);
+                corpo.set('provedor', coluna.seletor.provedor());
+                corpo.set('modelo', coluna.seletor.modelo());
+                const status = coluna.querySelector('.js-status');
+                const resultado = coluna.querySelector('.js-resultado');
+                status.textContent = 'aguardando…';
+                resultado.textContent = '—';
+                coluna.classList.remove('mais-rapida');
+
+                fetch('/modulos/troca-provedor/call', {method: 'POST', body: corpo})
+                    .then((r) => r.text())
+                    .then((html) => { resultado.innerHTML = html; status.textContent = ''; marcarMaisRapida(); })
+                    .catch((erro) => { resultado.textContent = String(erro); status.textContent = ''; });
+            });
+        });
+
+        // Destaca a coluna com menor latência entre as que já responderam sem erro.
+        const marcarMaisRapida = () => {
+            let melhor = null, menor = Infinity;
+            colunas.querySelectorAll('.coluna').forEach((coluna) => {
+                coluna.classList.remove('mais-rapida');
+                const ms = parseInt(coluna.querySelector('.js-resultado .metricas span')?.textContent, 10);
+                if (ms < menor) { menor = ms; melhor = coluna; }
+            });
+            if (melhor && colunas.querySelectorAll('.coluna').length > 1) melhor.classList.add('mais-rapida');
+        };
+    </script>
+</main>
+</body>
+</html>

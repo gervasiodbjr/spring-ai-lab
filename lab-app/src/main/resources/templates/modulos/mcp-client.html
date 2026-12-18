@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>MCP client · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 4 · Integração</p>
+    <h1>19 · MCP client</h1>
+    <p class="lead">O <strong>Model Context Protocol</strong> é um padrão para um aplicativo de IA descobrir e usar
+        ferramentas, dados e prompts que moram noutro processo. O Lab age como <em>cliente</em>: conecta a um
+        servidor MCP (um processo local por <code>stdio</code> ou um endpoint por <code>Streamable HTTP</code>), lista o
+        que ele oferece e entrega as tools ao modelo como se fossem as do módulo 6.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-mcp">
+                <label class="campo">Servidor MCP
+                    <select name="conexao" id="conexao">
+                        <option th:each="c : ${conexoes}" th:value="${c.id()}" th:disabled="${!c.disponivel()}"
+                                th:text="${c.nome() + (c.disponivel() ? '' : ' — ' + c.motivo())}"
+                                th:attr="data-descricao=${c.descricao()},data-destino=${c.destino()},data-tipo=${c.tipo()}">lab-local</option>
+                    </select>
+                </label>
+                <p class="dica" id="descricao-conexao"></p>
+                <p class="dica">Destino: <code id="destino-conexao"></code>. Conexões <code>stdio</code> sobem um
+                    processo na sua máquina (o <code>npx</code> baixa o pacote na primeira vez, e pode demorar).</p>
+                <div class="botoes">
+                    <button type="button" id="btn-conectar">Conectar e listar</button>
+                    <button type="button" id="btn-desconectar" class="secundario">Desconectar</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+            <div id="inspecao" class="saida">—</div>
+
+            <h3 class="titulo-saida">Perguntar ao modelo com as tools do servidor</h3>
+            <form id="form-conversa">
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <label class="campo">Pergunta
+                    <textarea name="pergunta" rows="2" required>Qual é o valor da cota do fundo Multimercado e quanto o cliente C001 tem investido nele?</textarea>
+                </label>
+                <p class="dica">As tools que o modelo poderá chamar são as marcadas na lista acima (depois de conectar).
+                    Sem nenhuma marcada, todas ficam disponíveis.</p>
+                <div class="botoes">
+                    <button type="submit">Perguntar</button>
+                    <span class="metricas js-status-conversa"></span>
+                </div>
+            </form>
+            <div id="conversa" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// application.yaml: a forma "Boot Starter" (spring-ai-starter-mcp-client), conecta na partida
+spring.ai.mcp.client:
+  stdio.connections.filesystem:
+    command: npx
+    args: [-y, "@modelcontextprotocol/server-filesystem", "./docs"]
+  streamable-http.connections.lab:
+    url: http://localhost:8080
+    endpoint: /mcp
+// o starter cria os McpSyncClient e um ToolCallbackProvider com as tools de todos os servidores
+
+// lab-mcp: McpClienteService, a conexão aberta pela tela, sob demanda
+McpSyncClient client = McpClient.sync(new StdioClientTransport(
+                ServerParameters.builder("npx").args("-y", "@modelcontextprotocol/server-filesystem", "./docs").build(),
+                McpJsonDefaults.getMapper()))          // ou HttpClientStreamableHttpTransport.builder(url).endpoint("/mcp")
+        .requestTimeout(Duration.ofSeconds(60)).build();
+client.initialize();                                    // o handshake: versão do protocolo e capacidades
+client.listTools();  client.listResources();  client.listPrompts();
+
+// as tools do servidor viram ToolCallbacks, as mesmas do módulo 6
+ToolCallback[] tools = new SyncMcpToolCallbackProvider(client).getToolCallbacks();
+chatClient.prompt().user(pergunta).toolCallbacks(tools).call().content();</code></pre>
+            <ul>
+                <li>Um servidor MCP oferece três primitivas: <strong>tools</strong> (o modelo decide chamar),
+                    <strong>resources</strong> (dados que a aplicação lê e anexa) e <strong>prompts</strong> (mensagens
+                    prontas que o usuário escolhe). O Spring AI converte as tools em <code>ToolCallback</code>; resources
+                    e prompts você usa direto no <code>McpSyncClient</code>.</li>
+                <li>O botão "Chamar" faz um <code>tools/call</code> sem modelo: é exatamente o que o Spring AI faz quando
+                    o modelo pede a ferramenta.</li>
+                <li>Segurança: um servidor MCP de terceiros roda com as suas permissões. A tela deixa marcadas só as
+                    tools com <code>readOnlyHint</code> e avisa as que podem alterar dados: registre só o que o caso
+                    precisa. Um servidor <code>stdio</code> é código que você está executando.</li>
+                <li>O nome da tool no modelo recebe um prefixo da conexão (<code>McpToolNamePrefixGenerator</code>), para
+                    dois servidores com uma tool de mesmo nome não colidirem.</li>
+                <li>Por que o Lab não conecta na partida: com a autoconfig, um servidor fora do ar impede o app de subir.
+                    Aqui as conexões abrem pela tela e as definições ficam em <code>lab.mcp.conexoes</code>.</li>
+            </ul>
+            <p>Arquivos: <code>lab-mcp/.../McpClienteService.java</code>,
+                <code>lab-app/.../web/McpClientController.java</code> e <code>lab.mcp.conexoes</code> no
+                <code>application.yaml</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>As tools da 1.x já eram <code>ToolCallback</code>, e o cliente MCP só as traz de outro processo. O que
+                    mudou na 2.x foi o pacote de anotações e starters (<code>spring-ai-starter-mcp-client</code>,
+                    <code>-server-webmvc</code>) e o SDK Java do MCP na linha 2.x, que também tem um protocolo
+                    "modern" (sem sessão por conexão) ao lado do Streamable HTTP clássico.</li>
+                <li>O transporte SSE do início do MCP foi substituído pelo Streamable HTTP; o <code>stdio</code> continua
+                    para processos locais.</li>
+                <li>Quem constrói o <code>ChatClient</code> com <code>defaultToolCallbacks(provider)</code> recebe as tools
+                    de todos os clientes do starter, sem código extra.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragmentos devolvidos pelos endpoints -->
+    <th:block th:fragment="inspecao">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <p th:if="${aviso}" class="dica" th:text="${aviso}">aviso</p>
+
+        <th:block th:if="${inspecao}">
+            <p class="metricas">
+                <strong th:text="${inspecao.servidor()}">servidor</strong>
+                <span th:text="${'v' + inspecao.versao()}">v1</span> ·
+                <span th:text="${inspecao.conexao().destino()}">destino</span> ·
+                <span th:text="${inspecao.ms() + ' ms'}">0 ms</span>
+            </p>
+            <p class="dica" th:if="${inspecao.instrucoes()}" th:text="${'Instruções do servidor: ' + inspecao.instrucoes()}">instruções</p>
+
+            <h3 class="titulo-saida" th:text="${'Tools (' + inspecao.ferramentas().size() + ')'}">Tools</h3>
+            <div class="chunk" th:each="f : ${inspecao.ferramentas()}">
+                <p class="chunk-cabecalho">
+                    <label class="marcar">
+                        <input type="checkbox" class="js-tool" th:value="${f.nome()}" th:checked="${f.somenteLeitura()}">
+                        <strong th:text="${f.nome()}">tool</strong>
+                    </label>
+                    <span class="selo selo-neutro" th:if="${f.somenteLeitura()}">somente leitura</span>
+                    <span class="selo selo-parou" th:if="${!f.somenteLeitura()}"
+                          th:text="${f.destrutiva() ? 'pode alterar ou apagar' : 'pode alterar dados'}">pode alterar</span>
+                </p>
+                <p class="dica" th:text="${f.descricao()}">descrição</p>
+                <details>
+                    <summary>JSON Schema dos parâmetros e chamada manual</summary>
+                    <pre class="texto-evento" style="white-space:pre-wrap" th:text="${f.schema()}">{}</pre>
+                    <div class="botoes">
+                        <input class="js-args" placeholder='{"parametro": "valor"}' style="min-width:18rem">
+                        <button type="button" class="secundario js-chamar" th:attr="data-tool=${f.nome()}">Chamar</button>
+                    </div>
+                    <div class="js-chamada-saida"></div>
+                </details>
+            </div>
+            <p class="dica" th:if="${inspecao.ferramentas().isEmpty()}">O servidor não declara tools.</p>
+
+            <h3 class="titulo-saida" th:text="${'Resources (' + inspecao.recursos().size() + ')'}">Resources</h3>
+            <div class="chunk" th:each="r : ${inspecao.recursos()}">
+                <p class="chunk-cabecalho"><strong th:text="${r.nome()}">nome</strong>
+                    <code th:text="${r.uri()}">uri</code>
+                    <span class="selo selo-neutro" th:if="${r.mimeType()}" th:text="${r.mimeType()}">mime</span></p>
+                <p class="dica" th:text="${r.descricao()}">descrição</p>
+            </div>
+            <p class="dica" th:if="${inspecao.recursos().isEmpty()}">O servidor não declara resources.</p>
+
+            <h3 class="titulo-saida" th:text="${'Prompts (' + inspecao.prompts().size() + ')'}">Prompts</h3>
+            <div class="chunk" th:each="p : ${inspecao.prompts()}">
+                <p class="chunk-cabecalho"><strong th:text="${p.nome()}">nome</strong>
+                    <span class="metricas" th:text="${#strings.listJoin(p.argumentos(), ', ')}">args</span></p>
+                <p class="dica" th:text="${p.descricao()}">descrição</p>
+            </div>
+            <p class="dica" th:if="${inspecao.prompts().isEmpty()}">O servidor não declara prompts.</p>
+        </th:block>
+    </th:block>
+
+    <th:block th:fragment="chamada">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${chamada}">
+            <p class="metricas" th:text="${chamada.ferramenta() + ' ' + chamada.argumentos() + ' · ' + chamada.ms() + ' ms' + (chamada.erro() ? ' · erro' : '')}">chamada</p>
+            <pre class="texto-evento" style="white-space:pre-wrap" th:text="${chamada.saida()}">saída</pre>
+        </th:block>
+    </th:block>
+
+    <th:block th:fragment="conversa">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${conversa}">
+            <p class="metricas">
+                <span th:text="${conversa.ms() + ' ms'}">0 ms</span> ·
+                <span th:text="${'tokens: ' + (conversa.tokens() ?: '?')}">tokens</span> ·
+                <span th:text="${conversa.registradas().size() + ' tools registradas'}">n</span>
+            </p>
+            <p class="dica" th:each="a : ${conversa.avisos()}" th:text="${a}">aviso</p>
+            <h3 class="titulo-saida">Resposta</h3>
+            <div class="chunk"><p style="white-space:pre-wrap" th:text="${conversa.resposta()}">resposta</p></div>
+            <h3 class="titulo-saida" th:text="${'Chamadas às tools do servidor (' + conversa.chamadas().size() + ')'}">Chamadas</h3>
+            <div class="chunk" th:each="c : ${conversa.chamadas()}">
+                <p class="chunk-cabecalho">
+                    <span class="selo selo-neutro" th:text="${c.ordem()}">1</span>
+                    <strong th:text="${c.nome()}">tool</strong>
+                    <span class="metricas" th:text="${c.duracaoMs() + ' ms'}">0 ms</span>
+                    <span class="selo selo-parou" th:if="${!c.ok()}">erro</span>
+                </p>
+                <p class="dica">Argumentos</p>
+                <pre class="texto-evento" style="white-space:pre-wrap" th:text="${c.argumentos()}">args</pre>
+                <p class="dica">Resultado</p>
+                <pre class="texto-evento" style="white-space:pre-wrap" th:text="${c.ok() ? c.resultado() : c.erro()}">resultado</pre>
+            </div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-mcp');
+        const formConversa = document.getElementById('form-conversa');
+        const seletor = ligarSeletorModelo(formConversa.querySelector('.seletor-modelo'));
+        const conexao = document.getElementById('conexao');
+        const inspecao = document.getElementById('inspecao');
+        const conversa = document.getElementById('conversa');
+        const post = (url, corpo) => fetch(url, {method: 'POST', body: new URLSearchParams(corpo)}).then((r) => r.text());
+
+        const atualizar = () => {
+            const o = conexao.selectedOptions[0];
+            document.getElementById('descricao-conexao').textContent = o?.dataset.descricao || '';
+            document.getElementById('destino-conexao').textContent = o?.dataset.destino || '';
+        };
+        conexao.addEventListener('change', atualizar);
+        atualizar();
+
+        document.getElementById('btn-conectar').addEventListener('click', () => {
+            const status = form.querySelector('.js-status');
+            status.textContent = 'conectando…';
+            post('/modulos/mcp-client/inspecionar', {conexao: conexao.value})
+                .then((html) => { inspecao.innerHTML = html; })
+                .catch((e) => { inspecao.textContent = String(e); })
+                .finally(() => { status.textContent = ''; });
+        });
+        document.getElementById('btn-desconectar').addEventListener('click', () => {
+            post('/modulos/mcp-client/desconectar', {conexao: conexao.value})
+                .then((html) => { inspecao.innerHTML = html; });
+        });
+        inspecao.addEventListener('click', (ev) => {
+            const botao = ev.target.closest('.js-chamar');
+            if (!botao) return;
+            const caixa = botao.closest('details');
+            post('/modulos/mcp-client/chamar', {conexao: conexao.value, ferramenta: botao.dataset.tool,
+                argumentos: caixa.querySelector('.js-args').value})
+                .then((html) => { caixa.querySelector('.js-chamada-saida').innerHTML = html; });
+        });
+        formConversa.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!formConversa.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(formConversa));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            corpo.set('conexao', conexao.value);
+            inspecao.querySelectorAll('.js-tool:checked').forEach((c) => corpo.append('ferramentas', c.value));
+            const status = formConversa.querySelector('.js-status-conversa');
+            status.textContent = 'aguardando o modelo…';
+            fetch('/modulos/mcp-client/conversar', {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { conversa.innerHTML = html; })
+                .catch((e) => { conversa.textContent = String(e); })
+                .finally(() => { status.textContent = ''; });
+        });
+    </script>
+</main>
+</body>
+</html>

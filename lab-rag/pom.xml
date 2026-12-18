@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.gervasiodbjr</groupId>
+        <artifactId>spring-ai-lab</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>lab-rag</artifactId>
+    <name>Spring AI Lab :: RAG</name>
+    <description>Módulo 12 — RAG modular (RetrievalAugmentationAdvisor) sobre um VectorStore em memória.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-provedores</artifactId>
+        </dependency>
+        <!-- GravadorChatModel (o prompt que chegou ao modelo) e RespostaChat -->
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-chat</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <!-- VectorStore, SimpleVectorStore, SearchRequest e o filtro de metadados -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-vector-store</artifactId>
+        </dependency>
+        <!-- RetrievalAugmentationAdvisor, VectorStoreDocumentRetriever, QueryTransformers, QueryAugmenter -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-rag</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

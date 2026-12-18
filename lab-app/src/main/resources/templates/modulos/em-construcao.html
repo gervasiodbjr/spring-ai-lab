@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title th:text="${modulo.titulo()} + ' · Spring AI Lab'">Módulo</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha" th:text="${'Fase ' + modulo.fase().numero() + ' · ' + modulo.fase().titulo()}">Fase</p>
+    <h1>
+        <span th:text="${modulo.numero() + ' · ' + modulo.titulo()}">Módulo</span>
+        <span class="selo-novo" th:if="${modulo.novoNo2x()}">Novo no 2.x</span>
+    </h1>
+    <p class="lead"><strong th:text="${modulo.recurso()}">Recurso</strong> — <span th:text="${modulo.resumo()}">resumo</span></p>
+    <div class="aviso">Tela ainda não implementada. Veja o plano em <code>docs/planejamento.md</code>.</div>
+</main>
+</body>
+</html>

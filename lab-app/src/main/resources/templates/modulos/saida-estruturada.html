@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Saída estruturada · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 1 · Fundamentos</p>
+    <h1>4 · Saída estruturada</h1>
+    <p class="lead"><strong>Structured Output</strong>: <code>.call().entity(NotaCorretagem.class)</code> pede ao
+        modelo um JSON e devolve um objeto Java. Veja o JSON Schema gerado a partir do record, o prompt que de fato
+        foi enviado, a resposta bruta e o objeto convertido, e compare as instruções no prompt com a saída nativa do
+        provedor e a validação com nova tentativa.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <!-- Exemplos prontos: o JS copia estes valores para o formulário. -->
+            <div hidden class="js-exemplo" th:each="e : ${exemplos}"
+                 th:attr="data-id=${e.id()},data-alvo=${e.alvo().name()}">
+                <textarea class="js-instrucao" th:text="${e.instrucao()}"></textarea>
+                <textarea class="js-documento" th:text="${e.documento()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+            </div>
+
+            <form id="form-saida">
+                <div class="linha-opcoes">
+                    <label class="campo">Exemplo
+                        <select id="exemplo">
+                            <option th:each="e : ${exemplos}" th:value="${e.id()}" th:text="${e.titulo()}">exemplo</option>
+                        </select>
+                    </label>
+                    <label class="campo">Converter para
+                        <select name="alvo" id="alvo">
+                            <option th:each="a : ${alvos}" th:value="${a.name()}"
+                                    th:text="${a.tipo() + ' — ' + a.descricao()}">NotaCorretagem</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="linha-opcoes">
+                    <label class="marcar">
+                        <input type="checkbox" name="nativo" value="true">
+                        Saída nativa do provedor (<code>useProviderStructuredOutput()</code>)
+                    </label>
+                    <label class="marcar">
+                        <input type="checkbox" name="validar" value="true">
+                        Validar contra o schema e pedir de novo (<code>validateSchema()</code>)
+                    </label>
+                </div>
+                <p class="dica js-explicacao-atual"></p>
+
+                <label class="campo">Instrução (mensagem do usuário)
+                    <textarea name="instrucao" rows="2" required></textarea>
+                </label>
+                <label class="campo">Documento (vai na mesma mensagem, depois da instrução)
+                    <textarea name="documento" rows="14" class="mono"></textarea>
+                </label>
+
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="button" id="btn-previa" class="secundario">Ver schema (sem chamar o modelo)</button>
+                    <button type="submit">Extrair</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-chat: o alvo é um record comum; as descrições vão para o JSON Schema
+public record NotaCorretagem(
+        @JsonPropertyDescription("Data do pregão, no formato ISO yyyy-MM-dd") LocalDate dataPregao,
+        List&lt;Operacao&gt; operacoes, ResumoFinanceiro resumo, ...) { }
+
+// 1) O jeito curto: o ChatClient cria um BeanOutputConverter por baixo
+NotaCorretagem nota = chatClient.prompt()
+        .user("Extraia todos os dados desta nota de corretagem.\n\n" + textoDaNota)
+        .call()
+        .entity(NotaCorretagem.class);
+
+// 2) Tipo genérico: List&lt;Operacao&gt;.class não existe
+List&lt;Operacao&gt; ops = chatClient.prompt().user(...).call()
+        .entity(new ParameterizedTypeReference&lt;List&lt;Operacao&gt;&gt;() { });
+
+// 3) Opções do entity(...): schema como parâmetro da API e validação com nova tentativa
+NotaCorretagem nota = chatClient.prompt().user(...).call()
+        .entity(NotaCorretagem.class, spec -&gt; spec
+                .useProviderStructuredOutput()   // outputSchema nas opções, não texto no prompt
+                .validateSchema());              // StructuredOutputValidationAdvisor, até 3 novas tentativas
+
+// 4) O conversor por conta própria (é o que esta tela faz, para mostrar schema e instruções)
+var conversor = new BeanOutputConverter&lt;&gt;(NotaCorretagem.class);
+conversor.getJsonSchema();   // JSON Schema (draft 2020-12) gerado pelo victools
+conversor.getFormat();       // "Your response should be in JSON format..." + schema
+NotaCorretagem nota = conversor.convert(textoDoModelo);   // limpa &lt;think&gt; e ```json, depois Jackson
+
+// Sem classe: MapOutputConverter (Map&lt;String, Object&gt;) e ListOutputConverter (List&lt;String&gt;)
+Map&lt;String, Object&gt; mapa = chatClient.prompt().user(...).call().entity(new MapOutputConverter());</code></pre>
+            <ul>
+                <li><strong>Instruções no prompt</strong> (padrão): o <code>ChatModelCallAdvisor</code> anexa
+                    <code>getFormat()</code> ao fim da mensagem do usuário. Funciona com qualquer modelo, mas o
+                    modelo pode desobedecer.</li>
+                <li><strong>Saída nativa</strong>: se as opções do provedor implementam
+                    <code>StructuredOutputChatOptions</code> (OpenAI, Anthropic, Ollama e Gemini implementam), o
+                    schema vai em <code>outputSchema</code> e cada provedor o traduz para o seu parâmetro
+                    (<code>response_format</code> na OpenAI, <code>format</code> no Ollama). Sem isso, volta às
+                    instruções no prompt.</li>
+                <li><strong>Validação</strong>: o JSON é validado contra o schema; se falhar, a mesma requisição
+                    sai de novo com <code>Output JSON validation failed because of: ...</code> anexado. Não funciona
+                    com <code>.stream()</code>.</li>
+                <li>A tela embrulha o <code>ChatModel</code> num <code>GravadorChatModel</code> para mostrar cada
+                    prompt enviado. Num app normal isso não é necessário.</li>
+                <li>Teste: <code>SaidaEstruturadaServiceTest</code> confere, num servidor falso da OpenAI, as
+                    instruções no prompt, o <code>response_format</code> da saída nativa, a nova tentativa da
+                    validação e a conversão de cada alvo.</li>
+            </ul>
+            <p>Arquivos: <code>lab-chat/.../SaidaEstruturadaService.java</code>,
+                <code>lab-chat/.../NotaCorretagem.java</code>, <code>lab-chat/.../GravadorChatModel.java</code>,
+                <code>lab-chat/.../ExemplosSaidaEstruturada.java</code> e
+                <code>lab-app/.../web/SaidaEstruturadaController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li><code>.entity(Class)</code>, <code>.entity(ParameterizedTypeReference)</code>,
+                    <code>.responseEntity(...)</code> e os conversores <code>BeanOutputConverter</code>,
+                    <code>MapOutputConverter</code> e <code>ListOutputConverter</code> continuam com os mesmos
+                    nomes.</li>
+                <li>Novo na 2.x: as sobrecargas <code>entity(tipo, spec -&gt; ...)</code> com o
+                    <code>EntityParamSpec</code> (<code>useProviderStructuredOutput()</code> e
+                    <code>validateSchema()</code>). Na 1.x a saída nativa era ligada por advisor param
+                    (<code>.advisors(AdvisorParams.ENABLE_NATIVE_STRUCTURED_OUTPUT)</code>, que ainda existe) e a
+                    validação exigia registrar o <code>StructuredOutputValidationAdvisor</code> à mão.</li>
+                <li>A saída nativa ficou portável: a interface <code>StructuredOutputChatOptions</code>
+                    (<code>outputSchema</code>) é implementada pelas opções de cada provedor. Na 1.x era preciso
+                    configurar o formato no tipo de opções de cada um (ex.: <code>responseFormat</code> na
+                    OpenAI, <code>format</code> no Ollama).</li>
+                <li>Jackson 3: o <code>BeanOutputConverter</code> usa <code>tools.jackson.databind.json.JsonMapper</code>.
+                    Quem passava um <code>com.fasterxml...ObjectMapper</code> próprio no construtor precisa trocar.
+                    As anotações (<code>@JsonPropertyDescription</code>, <code>@JsonProperty</code>) continuam em
+                    <code>com.fasterxml.jackson.annotation</code>.</li>
+                <li>A resposta passa por um <code>ResponseTextCleaner</code> antes do Jackson: o padrão remove
+                    tags <code>&lt;think&gt;</code> de modelos de raciocínio e cercas <code>```json</code>.</li>
+                <li>Se um guardrail recusar o turno, <code>entity(...)</code> lança
+                    <code>GuardrailRefusalException</code>; se um filtro de segurança cortar a resposta, lança
+                    <code>ContentFilteredException</code>, em vez de falhar na conversão.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragmento devolvido por /previa e /extrair -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+
+        <th:block th:if="${previa}">
+            <p class="metricas" th:text="${previa.conversor() + ' → ' + previa.alvo().tipo()}">BeanOutputConverter</p>
+            <h3 class="titulo-saida">JSON Schema (getJsonSchema)</h3>
+            <pre th:if="${!#strings.isEmpty(previa.jsonSchema())}"><code th:text="${previa.jsonSchema()}">{}</code></pre>
+            <p th:if="${#strings.isEmpty(previa.jsonSchema())}" class="pendente-txt">Este conversor não gera
+                JSON Schema. A saída nativa e a validação não têm o que usar.</p>
+            <h3 class="titulo-saida">Instruções anexadas à mensagem do usuário (getFormat)</h3>
+            <div class="mensagem papel-user"><div class="texto" th:text="${previa.instrucoesFormato()}">formato</div></div>
+        </th:block>
+
+        <th:block th:if="${execucao}">
+            <p class="metricas">
+                <span th:text="${execucao.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${execucao.tentativas().size() + (execucao.tentativas().size() == 1 ? ' chamada' : ' chamadas')}">1 chamada</span> ·
+                <span th:text="${'tokens: ' + (execucao.tokensPrompt() ?: '?') + ' + ' + (execucao.tokensResposta() ?: '?')}">tokens</span> ·
+                <span th:text="${execucao.modelo() ?: ''}">modelo</span>
+            </p>
+            <ul class="avisos" th:if="${!execucao.avisos().isEmpty()}">
+                <li th:each="a : ${execucao.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+
+            <h3 class="titulo-saida">Objeto Java</h3>
+            <div th:if="${execucao.erroConversao()}" class="erro"
+                 th:text="${'A resposta não converteu para ' + execucao.alvo().tipo() + ' — ' + execucao.erroConversao()}">erro</div>
+            <th:block th:if="${execucao.objeto() != null}">
+                <p class="metricas" th:text="${execucao.tipoJava()}">tipo</p>
+                <div class="colunas">
+                    <div>
+                        <p class="dica">Serializado de volta pelo Jackson (o que ficou no objeto)</p>
+                        <pre><code th:text="${execucao.objetoJson()}">{}</code></pre>
+                    </div>
+                    <div>
+                        <p class="dica"><code>toString()</code></p>
+                        <div class="texto mono" th:text="${execucao.objetoToString()}">objeto</div>
+                    </div>
+                </div>
+            </th:block>
+
+            <th:block th:if="${!execucao.conferencias().isEmpty()}">
+                <h3 class="titulo-saida">Conferência em Java (NotaCorretagem.conferir())</h3>
+                <table class="tabela">
+                    <tr><th>Conta</th><th>Calculado</th><th>Extraído</th><th></th></tr>
+                    <tr th:each="c : ${execucao.conferencias()}">
+                        <td th:text="${c.descricao()}">conta</td>
+                        <td th:text="${c.esperado()}">0</td>
+                        <td th:text="${c.extraido()}">0</td>
+                        <td th:text="${c.ok()} ? '✔' : '✘'" th:class="${c.ok()} ? 'ok' : 'falha'">✔</td>
+                    </tr>
+                </table>
+            </th:block>
+
+            <th:block th:each="t, i : ${execucao.tentativas()}">
+                <details class="tentativa" th:open="${i.last}">
+                    <summary th:text="${'Chamada ' + i.count + ' — ' + t.latenciaMs() + ' ms'
+                            + (t.motivoFim() != null ? ' · fim: ' + t.motivoFim() : '')
+                            + (t.schemaNativo() != null ? ' · schema nativo' : ' · instruções no prompt')}">Chamada 1</summary>
+                    <h3 class="titulo-saida">Mensagens enviadas</h3>
+                    <div class="mensagem" th:each="m : ${t.mensagens()}"
+                         th:classappend="${m.papel() == 'SYSTEM'} ? 'papel-system' : 'papel-user'">
+                        <span class="papel" th:text="${m.papel()}">USER</span>
+                        <div class="texto" th:text="${m.texto()}">texto</div>
+                    </div>
+                    <th:block th:if="${t.schemaNativo()}">
+                        <h3 class="titulo-saida">outputSchema nas opções da requisição</h3>
+                        <pre><code th:text="${t.schemaNativo()}">{}</code></pre>
+                    </th:block>
+                    <h3 class="titulo-saida">Resposta bruta do modelo</h3>
+                    <pre th:if="${t.respostaJson()}"><code th:text="${t.respostaJson()}">{}</code></pre>
+                    <div th:unless="${t.respostaJson()}" class="texto mono" th:text="${t.resposta() ?: '(sem resposta)'}">texto</div>
+                </details>
+            </th:block>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-saida');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        const carregarExemplo = (id) => {
+            const e = document.querySelector(`.js-exemplo[data-id="${id}"]`);
+            form.instrucao.value = e.querySelector('.js-instrucao').value;
+            form.documento.value = e.querySelector('.js-documento').value;
+            form.alvo.value = e.dataset.alvo;
+            document.querySelector('.js-explicacao-atual').textContent = e.querySelector('.js-explicacao').textContent;
+            resultado.textContent = '—';
+        };
+
+        const enviar = (caminho) => {
+            const extrair = caminho.endsWith('extrair');
+            if (extrair && (!form.reportValidity() || !seletor.valido())) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            status.textContent = extrair ? 'aguardando o modelo…' : 'gerando o schema…';
+            fetch(caminho, {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        };
+
+        document.getElementById('exemplo').addEventListener('change', (ev) => carregarExemplo(ev.target.value));
+        document.getElementById('btn-previa').addEventListener('click', () => enviar('/modulos/saida-estruturada/previa'));
+        form.addEventListener('submit', (ev) => { ev.preventDefault(); enviar('/modulos/saida-estruturada/extrair'); });
+
+        carregarExemplo(document.getElementById('exemplo').value);
+    </script>
+</main>
+</body>
+</html>

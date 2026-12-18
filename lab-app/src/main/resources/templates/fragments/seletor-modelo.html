@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Seletor de provedor + modelo, usado pelas telas que chamam um LLM.
+  Os provedores vêm de lab.ai.provedores (model attribute "provedores", posto pelo LayoutAdvice).
+  O JS /js/seletor-modelo.js preenche a lista de modelos e mantém o campo oculto "modelo".
+-->
+<div class="seletor-modelo" th:fragment="seletor(selecionado)">
+    <label>Provedor
+        <select name="provedor" class="js-provedor">
+            <option th:each="p : ${provedores}"
+                    th:value="${p.id()}"
+                    th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                    th:disabled="${!p.disponivel()}"
+                    th:selected="${p.id() == selecionado}"
+                    th:attr="data-modelos=${#strings.listJoin(p.modelos(), ',')},data-tipo=${p.tipo()}">Ollama</option>
+        </select>
+    </label>
+    <label>Modelo
+        <select class="js-modelo-lista"></select>
+    </label>
+    <label class="js-rotulo-outro" hidden>Nome do modelo
+        <input class="js-modelo-outro" autocomplete="off" placeholder="ex.: gpt-6.2-sol">
+    </label>
+    <!-- O valor enviado: o modelo escolhido na lista ou o digitado em "Outro modelo…". -->
+    <input type="hidden" name="modelo" class="js-modelo">
+</div>
+
+<!--
+  Variante para os modelos de mídia (módulo 15): recebe a lista de provedores já filtrada pela capacidade
+  (ImagemAudioController.OpcaoProvedor), com os modelos de imagem, fala ou transcrição em "modelos".
+  Usa as mesmas classes, então o mesmo /js/seletor-modelo.js.
+-->
+<div class="seletor-modelo" th:fragment="seletorMidia(opcoes, selecionado)">
+    <label>Provedor
+        <select name="provedor" class="js-provedor">
+            <option th:each="p : ${opcoes}"
+                    th:value="${p.id()}"
+                    th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                    th:disabled="${!p.disponivel()}"
+                    th:selected="${p.id() == selecionado}"
+                    th:attr="data-modelos=${p.modelos()},data-tipo=${p.tipo()}">OpenAI</option>
+        </select>
+    </label>
+    <label>Modelo
+        <select class="js-modelo-lista"></select>
+    </label>
+    <label class="js-rotulo-outro" hidden>Nome do modelo
+        <input class="js-modelo-outro" autocomplete="off" placeholder="ex.: gpt-image-2">
+    </label>
+    <input type="hidden" name="modelo" class="js-modelo">
+</div>
+</body>
+</html>

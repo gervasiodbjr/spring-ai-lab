@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Embeddings · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 3 · Dados</p>
+    <h1>14 · Embeddings</h1>
+    <p class="lead">Um <code>EmbeddingModel</code> transforma texto num vetor de números; textos com o mesmo
+        <em>sentido</em> viram vetores que apontam para o mesmo lado. A medida é o <strong>cosseno</strong> entre eles:
+        1 é a mesma direção, 0 é sem relação. Escreva frases (uma por linha), escolha um modelo e veja a matriz de
+        similaridade pintada como heatmap. É o que o RAG (módulo 12) e o cache semântico (módulo 13) fazem por baixo.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-embeddings">
+                <div class="linha-opcoes">
+                    <label class="campo">Provedor de embedding
+                        <select name="provedorEmb" id="provedorEmb">
+                            <option th:each="p : ${provedores}" th:if="${!p.embeddings().isEmpty()}"
+                                    th:value="${p.id()}"
+                                    th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                                    th:disabled="${!p.disponivel()}"
+                                    th:attr="data-embeddings=${#strings.listJoin(p.embeddings(), ',')}">provedor</option>
+                        </select>
+                    </label>
+                    <label class="campo">Modelo de embedding
+                        <select name="modeloEmb" id="modeloEmb"></select>
+                    </label>
+                </div>
+                <label class="campo">Frases (uma por linha, de 2 a 12)
+                    <textarea name="frases" rows="8" required th:text="${frasesIniciais}"></textarea>
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-exemplo" th:each="e : ${exemplos}"
+                            th:attr="data-texto=${e.value}" th:text="${e.key}">exemplo</button>
+                </div>
+                <div class="botoes">
+                    <button type="submit">Gerar embeddings e comparar</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+            <p class="dica">Compare modelos: rode o mesmo conjunto em dois modelos e veja como a escala muda. Alguns
+                modelos dão cosseno alto até para textos sem relação (0,5 a 0,7); o que importa é a
+                <em>ordem</em> dos pares, não o valor absoluto.</p>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-embeddings: EmbeddingsService
+EmbeddingModel embeddings = ...;                       // OpenAiEmbeddingModel, OllamaEmbeddingModel, ...
+EmbeddingResponse r = embeddings.embedForResponse(frases);   // uma chamada para todas as frases
+float[] v = r.getResults().get(0).getOutput();          // o vetor da 1ª frase (embeddings.dimensions() posições)
+
+double cosseno(float[] a, float[] b) {
+    double produto = 0, na = 0, nb = 0;
+    for (int i = 0; i &lt; a.length; i++) { produto += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+    return produto / (Math.sqrt(na) * Math.sqrt(nb));  // 1 = mesma direção, 0 = sem relação
+}
+
+// Atalhos: embeddings.embed("texto") devolve um float[]; embeddings.dimensions() informa o tamanho.</code></pre>
+            <ul>
+                <li>O vetor em si não diz nada; só a <strong>distância entre vetores</strong> do mesmo modelo faz
+                    sentido. Vetores de modelos diferentes têm tamanhos e escalas diferentes e não se comparam.</li>
+                <li>O <code>SimpleVectorStore</code> e os vector stores reais fazem essa mesma conta (ou o produto
+                    interno, quando os vetores já vêm normalizados, norma 1) para ordenar os trechos do RAG.</li>
+                <li>A tela mostra a <em>norma</em> de cada vetor: se for 1, o produto interno e o cosseno coincidem.</li>
+                <li>Frases de uma só vez: <code>embedForResponse(List)</code> manda um lote, mais barato e rápido que
+                    uma chamada por frase.</li>
+            </ul>
+            <p>Arquivos: <code>lab-embeddings/.../EmbeddingsService.java</code> e
+                <code>lab-app/.../web/EmbeddingsController.java</code>. Os modelos saem de
+                <code>lab-provedores/.../FabricaEmbeddings.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>A API de <code>EmbeddingModel</code> continua a mesma da 1.x (<code>embed</code>,
+                    <code>embedForResponse</code>, <code>dimensions</code>); mudam as implementações: o
+                    <code>OpenAiEmbeddingModel</code> usa o SDK oficial da OpenAI e o Gemini tem artefato próprio
+                    (<code>spring-ai-google-genai-embedding</code>).</li>
+                <li>Nas propriedades, o modelo de embedding de cada provedor é escolhido na tela; o Lab não usa a
+                    auto-configuração de embeddings (um app, vários modelos).</li>
+                <li>A Anthropic não tem <code>EmbeddingModel</code> no Spring AI: o provedor some da lista.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragmento devolvido por /analisar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+
+        <th:block th:if="${analise}">
+            <p class="metricas">
+                <span th:text="${analise.modeloEmbedding()}">modelo</span> ·
+                <span th:text="${analise.dimensoes() + ' dimensões'}">768</span> ·
+                <span th:text="${analise.frases().size() + ' frases em uma chamada'}">n</span> ·
+                <span th:text="${analise.ms() + ' ms'}">0 ms</span>
+            </p>
+
+            <h3 class="titulo-saida">Heatmap de similaridade (cosseno)</h3>
+            <div class="rolagem-x">
+                <table class="tabela heatmap">
+                    <tr>
+                        <th></th>
+                        <th th:each="f : ${analise.frases()}" th:text="${'#' + f.numero()}" th:title="${f.texto()}">#1</th>
+                    </tr>
+                    <tr th:each="linha, i : ${analise.matriz()}">
+                        <th th:text="${'#' + (i.index + 1)}" th:title="${analise.frases().get(i.index).texto()}">#1</th>
+                        <td th:each="v : ${linha}"
+                            th:text="${#numbers.formatDecimal(v, 1, 2)}"
+                            th:style="${'background:hsl(215 75% ' + (97 - (v > 0 ? v : 0) * 62) + '%);color:' + (v > 0.55 ? '#fff' : '#111') + ';text-align:center;min-width:3.2rem'}"
+                            th:title="${analise.frases().get(i.index).texto()}">1,00</td>
+                    </tr>
+                </table>
+            </div>
+
+            <h3 class="titulo-saida">Frases</h3>
+            <ol class="mensagens">
+                <li th:each="f : ${analise.frases()}">
+                    <strong th:text="${'#' + f.numero()}">#1</strong>
+                    <span th:text="${f.texto()}">frase</span>
+                    <span class="metricas"
+                          th:text="${'norma ' + #numbers.formatDecimal(f.norma(), 1, 3) + ' · [' + #strings.listJoin(f.inicio(), ', ') + ', …]'}">vetor</span>
+                </li>
+            </ol>
+
+            <h3 class="titulo-saida">Pares, do mais parecido ao menos parecido</h3>
+            <table class="tabela">
+                <tr><th>Cosseno</th><th>Par</th><th>Frases</th></tr>
+                <tr th:each="p : ${analise.pares()}">
+                    <td th:text="${#numbers.formatDecimal(p.similaridade(), 1, 3)}">0,9</td>
+                    <td th:text="${'#' + p.a() + ' × #' + p.b()}">#1 × #2</td>
+                    <td><span th:text="${p.textoA()}">a</span> <em>×</em> <span th:text="${p.textoB()}">b</span></td>
+                </tr>
+            </table>
+        </th:block>
+    </th:block>
+
+    <script>
+        const form = document.getElementById('form-embeddings');
+        const provedorEmb = document.getElementById('provedorEmb');
+        const modeloEmb = document.getElementById('modeloEmb');
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        const atualizarModelosEmb = () => {
+            const modelos = (provedorEmb.selectedOptions[0]?.dataset.embeddings || '').split(',').filter(Boolean);
+            modeloEmb.replaceChildren(...modelos.map((m) => Object.assign(document.createElement('option'),
+                {value: m, textContent: m})));
+        };
+        provedorEmb.addEventListener('change', atualizarModelosEmb);
+        atualizarModelosEmb();
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity()) return;
+            status.textContent = 'gerando embeddings…';
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('modeloEmb', modeloEmb.value);
+            fetch('/modulos/embeddings/analisar', {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+        document.querySelectorAll('.js-exemplo').forEach((b) =>
+            b.addEventListener('click', () => { form.frases.value = b.dataset.texto; }));
+    </script>
+</main>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.gervasiodbjr</groupId>
+        <artifactId>spring-ai-lab</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>lab-sessoes</artifactId>
+    <name>Spring AI Lab :: Sessões</name>
+    <description>Módulo 9 — Session API: sessões, log de eventos, compaction e recall, persistidos por JDBC (H2).</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-provedores</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-chat</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-tools</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <!-- SessionService, eventos, compaction, SessionRecallTools -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session</artifactId>
+        </dependency>
+        <!-- JdbcSessionRepository (AI_SESSION, AI_SESSION_EVENT) -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session-jdbc</artifactId>
+        </dependency>
+        <!-- SessionAdvisors: SessionTurnAdvisor + SessionMemoryAdvisor -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session-advisor</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

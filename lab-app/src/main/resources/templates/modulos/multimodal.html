@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Multimodal · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 1 · Fundamentos</p>
+    <h1>5 · Multimodal</h1>
+    <p class="lead"><strong>Multimodality</strong>: imagens (e PDFs) entram na mensagem do usuário como
+        <code>Media</code>, ao lado do texto. Use as imagens de exemplo ou envie as suas, veja as partes que
+        foram enviadas e peça a resposta em texto ou já como record Java.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <div hidden class="js-exemplo" th:each="e : ${exemplos}"
+                 th:attr="data-id=${e.id()},data-modo=${e.modo().name()},data-amostras=${#strings.listJoin(e.amostras(), ',')}">
+                <textarea class="js-pergunta" th:text="${e.pergunta()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+            </div>
+
+            <form id="form-multimodal" enctype="multipart/form-data">
+                <div class="linha-opcoes">
+                    <label class="campo">Exemplo
+                        <select id="exemplo">
+                            <option th:each="e : ${exemplos}" th:value="${e.id()}" th:text="${e.titulo()}">exemplo</option>
+                        </select>
+                    </label>
+                    <label class="campo">Resposta
+                        <select name="modo">
+                            <option th:each="m : ${modos}" th:value="${m.name()}" th:text="${m.descricao()}">texto</option>
+                        </select>
+                    </label>
+                </div>
+                <p class="dica js-explicacao-atual"></p>
+
+                <p class="campo">Imagens de exemplo (fictícias, desenhadas em Java2D)</p>
+                <div class="amostras">
+                    <label class="amostra" th:each="a : ${amostras}">
+                        <input type="checkbox" name="amostra" th:value="${a.id()}">
+                        <img th:src="@{/modulos/multimodal/amostras/{id}.png(id=${a.id()})}" th:alt="${a.descricao()}">
+                        <span th:text="${a.descricao()}">descrição</span>
+                    </label>
+                </div>
+                <label class="campo">Ou envie arquivos seus (PNG, JPEG, GIF, WebP ou PDF; até 5, 10MB cada)
+                    <input type="file" name="arquivos" multiple
+                           accept="image/png,image/jpeg,image/gif,image/webp,application/pdf">
+                </label>
+                <div class="amostras js-previas"></div>
+
+                <label class="campo">Pergunta (TextPart, antes das imagens)
+                    <textarea name="pergunta" rows="2" required></textarea>
+                </label>
+
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <p class="dica">O modelo precisa ter visão. No Ollama, use um modelo como <code>qwen2.5vl</code>,
+                    <code>gemma3</code> ou <code>llama3.2-vision</code> (digite em "Outro modelo…").</p>
+                <div class="botoes">
+                    <button type="submit">Perguntar</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-chat: MultimodalService — texto e mídia na mesma mensagem do usuário
+Media comprovante = Media.builder()
+        .mimeType(Media.Format.IMAGE_PNG)       // ou MimeTypeUtils.IMAGE_PNG
+        .data(bytes)                            // também aceita Resource, URI/URL ou String
+        .name("comprovante-ted.png")
+        .build();
+
+String resposta = chatClient.prompt()
+        .user(u -&gt; u.text("Quem pagou, quem recebeu, quanto e por quê?")
+                    .media(comprovante, grafico))          // várias mídias na mesma mensagem
+        .call()
+        .content();
+
+// Atalho para um arquivo: .media(MimeType, Resource)
+chatClient.prompt()
+        .user(u -&gt; u.text("Descreva.").media(MimeTypeUtils.IMAGE_PNG, new ClassPathResource("img.png")))
+        .call().content();
+
+// Com o módulo 4: imagem na entrada, record na saída
+ComprovanteTransferencia c = chatClient.prompt()
+        .user(u -&gt; u.text("Extraia os dados deste comprovante.").media(comprovante))
+        .call()
+        .entity(ComprovanteTransferencia.class);
+
+// Sem ChatClient: a mensagem é uma lista ordenada de partes
+UserMessage msg = UserMessage.builder().text("Descreva.").media(comprovante).build();
+msg.getParts();   // [TextPart, MediaPart]
+msg.getMedia();   // só as mídias, na ordem das partes</code></pre>
+            <ul>
+                <li>Cada provedor converte as partes: na OpenAI a imagem vira um bloco <code>image_url</code> com
+                    data URL em base64 e o PDF vira <code>file</code>; na Anthropic, blocos <code>image</code> e
+                    <code>document</code>; no Gemini, <code>inlineData</code>; no Ollama, a lista
+                    <code>images</code> (só imagens).</li>
+                <li>O tipo do arquivo é descoberto pelos primeiros bytes (<code>Anexo.detectar</code>), não pelo
+                    que o navegador informa.</li>
+                <li>Imagens custam tokens de entrada: compare os tokens do exemplo com uma imagem e com duas.</li>
+                <li>Teste: <code>MultimodalServiceTest</code> confere, num servidor falso da OpenAI, o bloco
+                    <code>image_url</code> com o PNG em base64, a ordem das partes, duas imagens na mesma mensagem,
+                    a extração para record e a recusa de arquivos que não são imagem nem PDF.</li>
+            </ul>
+            <p>Arquivos: <code>lab-chat/.../MultimodalService.java</code>,
+                <code>lab-chat/.../ImagensSinteticas.java</code>,
+                <code>lab-chat/.../ComprovanteTransferencia.java</code>,
+                <code>lab-chat/.../ExemplosMultimodal.java</code> e
+                <code>lab-app/.../web/MultimodalController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>Novo na 2.x: o <code>UserMessage</code> é uma lista ordenada de <code>MessagePart</code>s
+                    (<code>TextPart</code>, <code>MediaPart</code> e, nas respostas, <code>ReasoningPart</code>,
+                    <code>ToolCallPart</code>...), lida com <code>getParts()</code>. O <code>getMedia()</code> virou
+                    uma visão sobre as <code>MediaPart</code>s. A ordem entre texto e mídia passa a ser preservada
+                    até o provedor.</li>
+                <li>O campo protegido <code>UserMessage.media</code> foi depreciado na 2.1.0 (marcado para remoção).
+                    Subclasses que liam o campo devem usar <code>getMedia()</code> ou <code>getParts()</code>.</li>
+                <li>O <code>Media</code> fica em <code>org.springframework.ai.content</code>, com o builder e as
+                    constantes de <code>Media.Format</code>, como no fim da 1.x. Quem ainda importa
+                    <code>org.springframework.ai.model.Media</code> (dos milestones da 1.0) precisa trocar o
+                    import.</li>
+                <li>A API do <code>ChatClient</code> não mudou: <code>.user(u -&gt; u.text(..).media(..))</code> com
+                    <code>Media...</code>, <code>(MimeType, URL)</code> ou <code>(MimeType, Resource)</code>.</li>
+                <li>Na OpenAI, o <code>OpenAiChatModel</code> da 2.x usa o SDK oficial <code>openai-java</code> e
+                    manda PDF como parte <code>file</code>. Áudio vira <code>input_audio</code>.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragmento devolvido por /perguntar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${execucao}">
+            <p class="metricas">
+                <span th:text="${execucao.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${'tokens: ' + (execucao.tokensPrompt() ?: '?') + ' + ' + (execucao.tokensResposta() ?: '?')}">tokens</span> ·
+                <span th:text="${execucao.modelo() ?: ''}">modelo</span>
+                <th:block th:if="${execucao.motivoFim()}"> ·
+                    <span th:text="${'fim: ' + execucao.motivoFim()}">fim</span></th:block>
+            </p>
+            <ul class="avisos" th:if="${!execucao.avisos().isEmpty()}">
+                <li th:each="a : ${execucao.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+
+            <h3 class="titulo-saida">Partes enviadas (getParts)</h3>
+            <div class="mensagem papel-user" th:each="p : ${execucao.partes()}">
+                <span class="papel" th:text="${p.papel() + ' · ' + p.tipo()}">USER · TextPart</span>
+                <div class="texto" th:text="${p.conteudo()}">conteúdo</div>
+            </div>
+
+            <th:block th:if="${execucao.objeto() != null}">
+                <h3 class="titulo-saida">ComprovanteTransferencia (objeto Java)</h3>
+                <pre><code th:text="${execucao.objetoJson()}">{}</code></pre>
+            </th:block>
+            <div th:if="${execucao.erroConversao()}" class="erro"
+                 th:text="${'A resposta não converteu para ComprovanteTransferencia — ' + execucao.erroConversao()}">erro</div>
+
+            <h3 class="titulo-saida">Resposta do modelo</h3>
+            <div class="texto" th:text="${execucao.resposta() ?: '(vazia)'}">texto</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-multimodal');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+        const previas = form.querySelector('.js-previas');
+
+        const carregarExemplo = (id) => {
+            const e = document.querySelector(`.js-exemplo[data-id="${id}"]`);
+            const marcadas = e.dataset.amostras.split(',');
+            form.querySelectorAll('input[name="amostra"]').forEach((c) => { c.checked = marcadas.includes(c.value); });
+            form.pergunta.value = e.querySelector('.js-pergunta').value;
+            form.modo.value = e.dataset.modo;
+            document.querySelector('.js-explicacao-atual').textContent = e.querySelector('.js-explicacao').textContent;
+            resultado.textContent = '—';
+        };
+
+        // Miniaturas dos arquivos escolhidos (PDF aparece só pelo nome).
+        form.arquivos.addEventListener('change', () => {
+            previas.replaceChildren(...[...form.arquivos.files].map((f) => {
+                const caixa = document.createElement('div');
+                caixa.className = 'amostra';
+                if (f.type.startsWith('image/')) {
+                    const img = document.createElement('img');
+                    img.src = URL.createObjectURL(f);
+                    caixa.appendChild(img);
+                }
+                const nome = document.createElement('span');
+                nome.textContent = f.name;
+                caixa.appendChild(nome);
+                return caixa;
+            }));
+        });
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const dados = new FormData(form);
+            dados.set('provedor', seletor.provedor());
+            dados.set('modelo', seletor.modelo());
+            status.textContent = 'aguardando o modelo…';
+            fetch('/modulos/multimodal/perguntar', {method: 'POST', body: dados})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+
+        document.getElementById('exemplo').addEventListener('change', (ev) => carregarExemplo(ev.target.value));
+        carregarExemplo(document.getElementById('exemplo').value);
+    </script>
+</main>
+</body>
+</html>
