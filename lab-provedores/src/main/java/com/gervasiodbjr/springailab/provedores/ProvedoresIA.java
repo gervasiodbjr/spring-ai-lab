@@ -27,6 +27,7 @@ public class ProvedoresIA {
     private final FabricaModelosMidia fabricaMidia;
     private final Map<String, ChatModel> cache = new ConcurrentHashMap<>();
     private final Map<String, Object> cacheMidia = new ConcurrentHashMap<>();
+    private final Map<String, org.springframework.ai.moderation.ModerationModel> cacheModeracao = new ConcurrentHashMap<>();
     private final Map<String, EmbeddingModel> cacheEmbeddings = new ConcurrentHashMap<>();
     private final FabricaEmbeddings fabricaEmbeddings;
     private final FabricaDecisao fabricaDecisao = new FabricaDecisao();
@@ -137,6 +138,22 @@ public class ProvedoresIA {
      */
     public ImageModel imageModel(String idProvedor, String modelo) {
         return (ImageModel) modeloMidia(CapacidadeMidia.IMAGEM, idProvedor, modelo);
+    }
+
+    /**
+     * Módulo 16: o {@code ModerationModel} do provedor ({@code OpenAiModerationModel}); só o tipo {@code openai}.
+     * Modelo vazio usa o padrão do Spring AI ({@code omni-moderation-latest}).
+     */
+    public org.springframework.ai.moderation.ModerationModel moderationModel(String idProvedor, String modelo) {
+        LabAiProperties.Provedor provedor = propriedades.provedores().get(idProvedor);
+        if (provedor == null) {
+            throw new IllegalArgumentException("Provedor não configurado em lab.ai.provedores: " + idProvedor);
+        }
+        if (!provedor.disponivel()) {
+            throw new IllegalStateException("Provedor " + idProvedor + " indisponível: " + motivo(provedor));
+        }
+        return cacheModeracao.computeIfAbsent(idProvedor + "|" + (modelo == null ? "" : modelo.strip()),
+                chave -> fabricaMidia.moderacao(provedor, modelo));
     }
 
     /** Módulo 15: o {@link TextToSpeechModel} do provedor ({@code OpenAiAudioSpeechModel} ou {@code GoogleGenAiTextToSpeechModel}). */

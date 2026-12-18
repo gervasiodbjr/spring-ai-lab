@@ -139,8 +139,9 @@ class SpringAiLabApplicationTests {
     }
 
     @Test
-    void moduloPendenteMostraEmConstrucao() throws Exception {
-        assertThat(get("/modulos/guardrails")).contains("Tela ainda não implementada");
+    void catalogoTemOs23ModulosImplementados() {
+        assertThat(com.gervasiodbjr.springailab.core.catalogo.ModuloLab.todos()).hasSize(23)
+                .allMatch(com.gervasiodbjr.springailab.core.catalogo.ModuloLab::implementado);
     }
 
     private String post(String caminho, String formulario) throws Exception {

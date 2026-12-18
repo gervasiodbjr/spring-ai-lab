@@ -63,7 +63,7 @@ public record ModuloLab(int numero, String slug, String titulo, String recurso, 
                     "Expõe as tools do Lab como servidor MCP", Fase.INTEGRACAO, false, true),
 
             m(16, "guardrails", "Moderação e guardrails", "Moderation + Resilience and Safety",
-                    "Entradas proibidas, retry e guardrails bloqueando conteúdo", Fase.PRODUCAO, false, false),
+                    "Entradas proibidas, retry e guardrails bloqueando conteúdo", Fase.PRODUCAO, false, true),
             m(21, "observabilidade", "Observabilidade", "Observability",
                     "Traces do ChatClient, advisors e tool calls (Micrometer + Grafana/Tempo)", Fase.PRODUCAO, false, true),
             m(22, "avaliacao", "Avaliação", "Evaluation and Testing",

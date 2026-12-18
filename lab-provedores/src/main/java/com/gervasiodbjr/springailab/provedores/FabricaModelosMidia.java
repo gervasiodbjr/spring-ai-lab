@@ -18,7 +18,10 @@ import org.springframework.ai.openai.OpenAiAudioSpeechOptions;
 import org.springframework.ai.openai.OpenAiAudioTranscriptionModel;
 import org.springframework.ai.openai.OpenAiAudioTranscriptionOptions;
 import org.springframework.ai.openai.OpenAiImageModel;
+import org.springframework.ai.moderation.ModerationModel;
 import org.springframework.ai.openai.OpenAiImageOptions;
+import org.springframework.ai.openai.OpenAiModerationModel;
+import org.springframework.ai.openai.OpenAiModerationOptions;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.util.StringUtils;
 
@@ -86,6 +89,22 @@ class FabricaModelosMidia {
                     .build();
             default -> throw semMidia(provedor);
         };
+    }
+
+    /** Módulo 16: só o tipo {@code openai} tem {@code ModerationModel} no Lab (a OpenAI ou uma API compatível). */
+    ModerationModel moderacao(LabAiProperties.Provedor provedor, String modelo) {
+        if (provedor.tipo() != TipoProvedor.OPENAI) {
+            throw new IllegalArgumentException("O Lab só tem ModerationModel para o tipo openai (a OpenAI ou uma API "
+                    + "compatível que implemente /v1/moderations); o tipo " + provedor.tipo() + " não tem.");
+        }
+        OpenAiModerationOptions.Builder opcoes = OpenAiModerationOptions.builder().apiKey(provedor.apiKey());
+        if (StringUtils.hasText(modelo)) {
+            opcoes.model(modelo);
+        }
+        if (StringUtils.hasText(provedor.baseUrl())) {
+            opcoes.baseUrl(provedor.baseUrl());
+        }
+        return OpenAiModerationModel.builder().options(opcoes.build()).build();
     }
 
     private ImageModel imagemOpenAi(LabAiProperties.Provedor provedor, String modelo) {

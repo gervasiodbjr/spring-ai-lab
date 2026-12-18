@@ -31,7 +31,7 @@ diagrama em [docs/](docs/).
 | 21 · Observabilidade (`ObservationRegistry` com um `ObservationHandler` que coleta em memória os spans do `ChatClient`, dos advisors, do modelo e das tools; árvore do trace por pergunta, tokens e tabela de métricas; export para Tempo/Grafana descrito na aba Código) | pronto |
 | 22 · Avaliação (`RelevancyEvaluator` e `FactCheckingEvaluator` com um modelo juiz sobre uma bateria de 7 perguntas do RAG, dentro e fora do corpus, e avaliação manual de uma resposta qualquer; os testes de Testcontainers ficaram de fora, ver abaixo) | pronto |
 | 23 · Agente da administradora (Session API + RAG + tools do servidor MCP do próprio Lab + `emitirOrdem` com confirmação humana, num turno só, com linha do tempo e degradação com aviso quando RAG ou MCP caem) | pronto |
-| 16 | aparece no menu como "em construção" |
+| 16 · Moderação e guardrails (`ModerationModel` da OpenAI com categorias e scores, `SafeGuardAdvisor`, guardrails próprios de entrada (máscara de CPF) e de saída (promessa de retorno) como `CallAdvisor`, `GuardrailRefusal` e `GuardrailRefusalException`, retry com `RetryTemplate` do Spring Framework 7 sobre falhas simuladas) | pronto |
 
 ## Estrutura
 
@@ -57,6 +57,7 @@ spring-ai-lab (pom pai: Boot 4.2.0 + BOM do Spring AI 2.1.1-SNAPSHOT + repositó
 │                   ServidorMcpLab (@McpTool, @McpResource e @McpPrompt sobre a FerramentasLab)
 ├── lab-observabilidade  módulo 21 — ColetorObservacoes (handler do Micrometer) e ObservabilidadeService
 ├── lab-avaliacao   módulo 22 — AvaliacaoService (evaluators de relevância e de fidelidade, bateria sobre o RAG)
+├── lab-guardrails  módulo 16 — GuardrailsService (moderação, guardrails de entrada e saída, retry com falha simulada)
 ├── lab-agente      módulo 23 — AgenteService (sessão, RAG, MCP e tool com confirmação no mesmo fluxo)
 └── lab-app         Spring Boot: Spring MVC + Thymeleaf + HTMX, telas, controllers e application.yaml
 ```
@@ -164,6 +165,14 @@ Abra http://localhost:8080.
   não foram feitos: os testes do Lab usam um servidor HTTP falso e não dependem de Docker.
 - O agente do módulo 23 grava na sessão só a pergunta e a resposta final de cada turno, e as consultas passam pelo
   servidor MCP do próprio app (`lab-local`), que precisa estar no ar; sem ele, cai para as tools locais com aviso.
+
+## Moderação e guardrails (módulo 16)
+
+- O `ModerationModel` só existe no tipo `openai` (a OpenAI ou uma API compatível que implemente `/v1/moderations`); os
+  outros provedores não têm moderação no Spring AI. A tela de moderação não foi exercitada contra a API real.
+- O retry da tela injeta falhas simuladas (`TransientAiException`/`NonTransientAiException`) em volta do modelo escolhido:
+  o provedor não falha sob demanda. A resposta final, quando as falhas acabam, é do modelo de verdade.
+- O `SafeGuardAdvisor` compara texto puro (acha "senha" em "senhor"): é a primeira barreira, não a defesa.
 
 ## Gateway MCP (`expose-mcp-client-tools`)
 
