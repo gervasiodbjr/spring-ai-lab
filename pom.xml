@@ -32,6 +32,9 @@
         <module>lab-decision</module>
         <module>lab-agentes</module>
         <module>lab-mcp</module>
+        <module>lab-observabilidade</module>
+        <module>lab-avaliacao</module>
+        <module>lab-agente</module>
         <module>lab-app</module>
     </modules>
 
@@ -112,6 +115,21 @@
             <dependency>
                 <groupId>com.gervasiodbjr</groupId>
                 <artifactId>lab-mcp</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.gervasiodbjr</groupId>
+                <artifactId>lab-observabilidade</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.gervasiodbjr</groupId>
+                <artifactId>lab-avaliacao</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.gervasiodbjr</groupId>
+                <artifactId>lab-agente</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

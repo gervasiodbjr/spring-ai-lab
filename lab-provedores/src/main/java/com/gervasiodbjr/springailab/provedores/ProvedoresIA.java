@@ -43,6 +43,13 @@ public class ProvedoresIA {
                 org.springframework.ai.model.tool.ToolCallingManager.builder().build()));
     }
 
+    /** Como {@link #criar(LabAiProperties)}, com um registro de observação (módulo 21, nos testes). */
+    public static ProvedoresIA criar(LabAiProperties propriedades, io.micrometer.observation.ObservationRegistry registro) {
+        return new ProvedoresIA(propriedades, new FabricaChatModel(
+                org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE, registro,
+                org.springframework.ai.model.tool.ToolCallingManager.builder().observationRegistry(registro).build()));
+    }
+
     ProvedoresIA(LabAiProperties propriedades, FabricaChatModel fabrica) {
         this.propriedades = propriedades;
         this.fabrica = fabrica;
@@ -120,7 +127,8 @@ public class ProvedoresIA {
 
     /** Um ChatClient.Builder novo, ligado ao provedor e ao modelo escolhidos. */
     public ChatClient.Builder chatClientBuilder(String idProvedor, String modelo) {
-        return ChatClient.builder(chatModel(idProvedor, modelo));
+        // Com o registro de observação do contexto, o ChatClient e os advisors também geram spans (módulo 21).
+        return ChatClient.builder(chatModel(idProvedor, modelo), fabrica.observationRegistry(), null, null);
     }
 
     /**

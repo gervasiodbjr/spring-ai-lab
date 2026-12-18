@@ -28,7 +28,10 @@ diagrama em [docs/](docs/).
 | 18 · Agentes (workflow patterns sobre o `ChatClient`: chain com porta, routing com `responseEntity` e `switch`, parallelization com threads virtuais, evaluator-optimizer com teto de iterações; cada chamada do fluxo aparece na tela) | pronto |
 | 19 · MCP client (`McpSyncClient` por stdio e Streamable HTTP, handshake, tools, resources e prompts do servidor, `SyncMcpToolCallbackProvider` entregando as tools ao `ChatClient`, só as de leitura marcadas por padrão, chamada manual de `tools/call`) | pronto |
 | 20 · MCP server (`spring-ai-starter-mcp-server-webmvc`, `@McpTool`, `@McpResource` e `@McpPrompt` em `/mcp`, comandos para ligar Claude Code, Claude Desktop e IntelliJ, inspeção pelo cliente do módulo 19) | pronto |
-| 16, 21 a 23 | aparecem no menu como "em construção" |
+| 21 · Observabilidade (`ObservationRegistry` com um `ObservationHandler` que coleta em memória os spans do `ChatClient`, dos advisors, do modelo e das tools; árvore do trace por pergunta, tokens e tabela de métricas; export para Tempo/Grafana descrito na aba Código) | pronto |
+| 22 · Avaliação (`RelevancyEvaluator` e `FactCheckingEvaluator` com um modelo juiz sobre uma bateria de 7 perguntas do RAG, dentro e fora do corpus, e avaliação manual de uma resposta qualquer; os testes de Testcontainers ficaram de fora, ver abaixo) | pronto |
+| 23 · Agente da administradora (Session API + RAG + tools do servidor MCP do próprio Lab + `emitirOrdem` com confirmação humana, num turno só, com linha do tempo e degradação com aviso quando RAG ou MCP caem) | pronto |
+| 16 | aparece no menu como "em construção" |
 
 ## Estrutura
 
@@ -52,6 +55,9 @@ spring-ai-lab (pom pai: Boot 4.2.0 + BOM do Spring AI 2.1.1-SNAPSHOT + repositó
 ├── lab-agentes     módulo 18 — AgentesService (chain, routing, parallelization e evaluator-optimizer sobre o ChatClient)
 ├── lab-mcp         módulos 19 e 20 — McpClienteService (conexões stdio e HTTP sob demanda, lab.mcp.conexoes) e
 │                   ServidorMcpLab (@McpTool, @McpResource e @McpPrompt sobre a FerramentasLab)
+├── lab-observabilidade  módulo 21 — ColetorObservacoes (handler do Micrometer) e ObservabilidadeService
+├── lab-avaliacao   módulo 22 — AvaliacaoService (evaluators de relevância e de fidelidade, bateria sobre o RAG)
+├── lab-agente      módulo 23 — AgenteService (sessão, RAG, MCP e tool com confirmação no mesmo fluxo)
 └── lab-app         Spring Boot: Spring MVC + Thymeleaf + HTMX, telas, controllers e application.yaml
 ```
 
@@ -146,3 +152,15 @@ Abra http://localhost:8080.
 - As conexões do módulo 19 ficam em `lab.mcp.conexoes` e abrem pela tela. `lab-local` não precisa de nada;
   `filesystem` e `github` usam o `npx` (Node.js), que baixa o pacote na primeira conexão. A de GitHub precisa de
   `GITHUB_TOKEN` (use um token só de leitura); a de arquivos lê a pasta `LAB_MCP_PASTA` (padrão `./docs`).
+
+## Observabilidade, avaliação e agente final (módulos 21 a 23)
+
+- O `ObservationRegistry` do app é criado pelo `lab-observabilidade` (só quando nenhum outro existe) e entregue pelo
+  `lab-provedores` aos ChatModels, ao `ToolCallingManager` e aos `ChatClient`s montados por `chatClientBuilder`. Telas que
+  criam o cliente com `ChatClient.builder(model)` direto não geram spans de ChatClient. O coletor guarda os últimos 2000
+  spans em memória; para exportar de verdade, use Actuator + `micrometer-tracing-bridge-otel` + exportador OTLP.
+- Os evaluators do módulo 22 são modelos julgando modelos: use um juiz diferente do que responde e confira por amostragem.
+  A bateria faz 3 chamadas por pergunta (resposta, relevância, fidelidade). Os testes com Testcontainers do planejamento
+  não foram feitos: os testes do Lab usam um servidor HTTP falso e não dependem de Docker.
+- O agente do módulo 23 grava na sessão só a pergunta e a resposta final de cada turno, e as consultas passam pelo
+  servidor MCP do próprio app (`lab-local`), que precisa estar no ar; sem ele, cai para as tools locais com aviso.

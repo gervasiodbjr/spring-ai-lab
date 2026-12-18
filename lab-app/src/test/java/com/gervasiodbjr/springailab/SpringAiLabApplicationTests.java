@@ -140,7 +140,7 @@ class SpringAiLabApplicationTests {
 
     @Test
     void moduloPendenteMostraEmConstrucao() throws Exception {
-        assertThat(get("/modulos/observabilidade")).contains("Tela ainda não implementada");
+        assertThat(get("/modulos/guardrails")).contains("Tela ainda não implementada");
     }
 
     private String post(String caminho, String formulario) throws Exception {

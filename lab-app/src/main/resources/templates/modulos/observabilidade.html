@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Observabilidade · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Fase 5 · Produção</p>
+    <h1>21 · Observabilidade</h1>
+    <p class="lead">O Spring AI já vem instrumentado com o <strong>Micrometer Observation</strong>: a chamada do
+        <code>ChatClient</code>, cada <strong>advisor</strong>, cada ida ao <strong>modelo</strong> e cada
+        <strong>tool</strong> abrem uma observação, ligada à que estava aberta antes. Quem transforma isso em trace é
+        o <em>handler</em> registrado. Aqui o handler é um coletor em memória; em produção seria o tracer
+        (OpenTelemetry → Tempo, com Grafana por cima), sem mudar uma linha dos módulos.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Código</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Diferença da 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-obs">
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <label class="campo">Pergunta
+                    <textarea name="pergunta" rows="3" required th:text="${perguntas.get(0)}"></textarea>
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-pergunta" th:each="p, i : ${perguntas}"
+                            th:attr="data-texto=${p}" th:text="${'Pergunta ' + (i.index + 1)}">Pergunta</button>
+                </div>
+                <div class="linha-opcoes">
+                    <label><input type="checkbox" name="ferramentas" value="true" checked> Registrar as tools do módulo 6</label>
+                    <label><input type="checkbox" name="advisor" value="true"> Ligar um advisor (SimpleLoggerAdvisor)</label>
+                </div>
+                <div class="botoes">
+                    <button type="submit">Perguntar e ver o trace</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+            <div id="resultado" class="saida">—</div>
+
+            <h3 class="titulo-saida">Painel do app inteiro</h3>
+            <p class="dica">O coletor guarda os últimos 2000 spans de <em>qualquer</em> tela que use o ChatClient do Lab
+                (módulos 3, 18, 19…). Faça perguntas em outras telas e volte aqui.</p>
+            <div class="botoes">
+                <button type="button" class="secundario" id="atualizar">Atualizar</button>
+                <button type="button" class="secundario" id="limpar">Limpar</button>
+            </div>
+            <div id="painel-geral">
+                <th:block th:fragment="painel">
+                    <h4>Traces recentes</h4>
+                    <p class="dica" th:if="${traces.isEmpty()}">Nenhum trace ainda.</p>
+                    <table class="tabela" th:if="${!traces.isEmpty()}">
+                        <thead><tr><th>Trace</th><th>Início</th><th>Duração</th><th>Spans</th><th>Tokens (ent./saí.)</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="t : ${traces}">
+                            <td th:text="${t.nome()}">nome</td>
+                            <td th:text="${#temporals.format(t.inicio(), 'HH:mm:ss', T(java.time.ZoneId).systemDefault())}">hora</td>
+                            <td th:text="${#numbers.formatDecimal(t.ms(), 1, 0) + ' ms'}">0 ms</td>
+                            <td th:text="${t.spans().size()}">0</td>
+                            <td th:text="${t.tokensEntrada() + ' / ' + t.tokensSaida()}">0 / 0</td>
+                            <td><span class="selo selo-parou" th:if="${t.comErro()}">erro</span></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <h4>Métricas por observação</h4>
+                    <p class="dica" th:if="${metricas.isEmpty()}">Sem métricas ainda.</p>
+                    <table class="tabela" th:if="${!metricas.isEmpty()}">
+                        <thead><tr><th>Nome</th><th>Tipo</th><th>Chamadas</th><th>Média</th><th>Máximo</th><th>Erros</th></tr></thead>
+                        <tbody>
+                        <tr th:each="m : ${metricas}">
+                            <td><code th:text="${m.nome()}">nome</code></td>
+                            <td th:text="${m.tipo().rotulo()}">tipo</td>
+                            <td th:text="${m.contagem()}">1</td>
+                            <td th:text="${#numbers.formatDecimal(m.mediaMs(), 1, 1) + ' ms'}">0</td>
+                            <td th:text="${#numbers.formatDecimal(m.maxMs(), 1, 1) + ' ms'}">0</td>
+                            <td th:text="${m.erros()}">0</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </th:block>
+            </div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-observabilidade: o registro com o coletor (um ObservationHandler)
+ObservationRegistry registro = ObservationRegistry.create();
+registro.observationConfig().observationHandler(new ColetorObservacoes());
+
+// lab-provedores: o mesmo registro vai ao ChatModel, ao ToolCallingManager e ao ChatClient
+OpenAiChatModel.builder()....observationRegistry(registro).toolCallingManager(gerente).build();
+ChatClient.builder(chatModel, registro, null, null);   // spans do ChatClient e dos advisors
+
+// uma raiz para agrupar a pergunta; os spans do Spring AI viram filhos dela
+Observation.createNotStarted("lab.pergunta", registro).observe(() -> cliente.prompt()...call().chatResponse());
+
+// o handler: cada observação encerrada vira um span com o pai, a duração e os atributos
+public void onStop(Observation.Context contexto) {
+    // contexto.getName(), getParentObservation(), getLowCardinalityKeyValues(),
+    // getHighCardinalityKeyValues() (gen_ai.usage.input_tokens, ...), getError()
+}</code></pre>
+            <ul>
+                <li><code>spring.ai.chat.client</code> é a chamada inteira; <code>spring.ai.advisor</code> aparece uma
+                    vez por advisor (os do próprio Spring AI também); <code>gen_ai.client.operation</code> é a ida ao
+                    modelo, com tokens e nome do modelo; <code>spring.ai.tool</code> é cada tool executada.</li>
+                <li>Atributos de <em>baixa cardinalidade</em> (modelo, operação) viram tags de métrica; os de
+                    <em>alta cardinalidade</em> (tokens, prompt, argumentos da tool) só vão para o trace, para não
+                    explodir a quantidade de séries no Prometheus.</li>
+                <li>O prompt e a resposta completos só entram nas observações se você ligar
+                    <code>spring.ai.chat.observations.log-prompt</code> e <code>log-completion</code>: eles podem
+                    carregar dado pessoal, então ficam desligados por padrão.</li>
+                <li>Para exportar de verdade: Actuator + <code>micrometer-tracing-bridge-otel</code> +
+                    <code>opentelemetry-exporter-otlp</code> e <code>management.otlp.tracing.endpoint</code> apontando
+                    para o Tempo (no Docker Compose, Tempo e Grafana ao lado do Postgres). O Boot registra o tracer
+                    como handler no registro dele, e este coletor deixa de ser necessário.</li>
+            </ul>
+            <p>Arquivos: <code>lab-observabilidade/.../ColetorObservacoes.java</code>,
+                <code>ObservabilidadeService.java</code> e <code>lab-app/.../web/ObservabilidadeController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>A 1.x já tinha observabilidade do <code>ChatModel</code> e do <code>EmbeddingModel</code>. A
+                    instrumentação do <code>ChatClient</code>, dos advisors e das tools chegou depois, e hoje todos os
+                    nomes seguem as convenções <code>gen_ai.*</code> do OpenTelemetry.</li>
+                <li>O <code>ChatClient.Builder</code> da autoconfig já recebe o <code>ObservationRegistry</code> do
+                    Boot. No Lab, que monta os ChatModels à mão (vários provedores), o registro precisa ser passado
+                    por <code>ChatClient.builder(model, registro, ...)</code>: um <code>ChatClient.builder(model)</code>
+                    simples não gera span nenhum.</li>
+                <li>O registro precisa chegar também ao <code>ToolCallingManager</code>: sem ele, as tools não geram
+                    span, mesmo com o ChatClient observado.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragmento devolvido por /executar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${execucao}">
+            <h3 class="titulo-saida">Resposta</h3>
+            <div class="chunk"><p style="white-space:pre-wrap" th:text="${execucao.resposta()}">resposta</p></div>
+            <h3 class="titulo-saida">Trace desta pergunta</h3>
+            <p class="dica" th:if="${execucao.traco() == null}">Sem trace: o app está com o registro de observação desligado.</p>
+            <th:block th:if="${execucao.traco() != null}">
+                <p class="metricas">
+                    <span th:text="${execucao.traco().spans().size() + ' spans'}">0 spans</span> ·
+                    <span th:text="${#numbers.formatDecimal(execucao.traco().ms(), 1, 0) + ' ms'}">0 ms</span> ·
+                    <span th:text="${'tokens: ' + execucao.traco().tokensEntrada() + ' entrada / ' + execucao.traco().tokensSaida() + ' saída'}">tokens</span>
+                </p>
+                <div class="chunk" th:each="s : ${execucao.traco().spans()}"
+                     th:style="${'margin-left:' + (s.nivel() * 1.2) + 'rem'}">
+                    <p class="chunk-cabecalho">
+                        <span class="selo selo-neutro" th:text="${s.tipo().rotulo()}">tipo</span>
+                        <strong th:text="${s.rotulo()}">nome</strong>
+                        <span class="metricas" th:text="${#numbers.formatDecimal(s.ms(), 1, 1) + ' ms'}">0 ms</span>
+                        <span class="selo selo-parou" th:if="${s.erro() != null}" th:text="${s.erro()}">erro</span>
+                    </p>
+                    <p class="dica" th:if="${!s.atributos().isEmpty()}"
+                       th:text="${s.atributos().toString()}">atributos</p>
+                    <details th:if="${!s.atributosDetalhados().isEmpty()}">
+                        <summary>atributos de alta cardinalidade</summary>
+                        <pre class="texto-evento" style="white-space:pre-wrap" th:text="${s.atributosDetalhados().toString()}">alta</pre>
+                    </details>
+                </div>
+            </th:block>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-obs');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const painel = document.getElementById('painel-geral');
+        const status = form.querySelector('.js-status');
+
+        const recarregar = () => fetch('/modulos/observabilidade/painel').then((r) => r.text()).then((h) => { painel.innerHTML = h; });
+        document.getElementById('atualizar').addEventListener('click', recarregar);
+        document.getElementById('limpar').addEventListener('click', () =>
+            fetch('/modulos/observabilidade/limpar', {method: 'POST'}).then((r) => r.text()).then((h) => { painel.innerHTML = h; }));
+        document.querySelectorAll('.js-pergunta').forEach((b) =>
+            b.addEventListener('click', () => { form.pergunta.value = b.dataset.texto; }));
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            status.textContent = 'aguardando o modelo…';
+            fetch('/modulos/observabilidade/executar', {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => {
+                    resultado.innerHTML = html;
+                    recarregar();
+                })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+    </script>
+</main>
+</body>
+</html>

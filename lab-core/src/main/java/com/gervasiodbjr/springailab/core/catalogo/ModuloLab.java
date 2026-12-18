@@ -65,12 +65,12 @@ public record ModuloLab(int numero, String slug, String titulo, String recurso, 
             m(16, "guardrails", "Moderação e guardrails", "Moderation + Resilience and Safety",
                     "Entradas proibidas, retry e guardrails bloqueando conteúdo", Fase.PRODUCAO, false, false),
             m(21, "observabilidade", "Observabilidade", "Observability",
-                    "Traces do ChatClient, advisors e tool calls (Micrometer + Grafana/Tempo)", Fase.PRODUCAO, false, false),
+                    "Traces do ChatClient, advisors e tool calls (Micrometer + Grafana/Tempo)", Fase.PRODUCAO, false, true),
             m(22, "avaliacao", "Avaliação", "Evaluation and Testing",
-                    "Evaluators de relevância e alucinação, testes com Testcontainers", Fase.PRODUCAO, false, false),
+                    "Evaluators de relevância e alucinação, testes com Testcontainers", Fase.PRODUCAO, false, true),
 
             m(23, "agente-final", "Agente da administradora", "RAG + tools + Session + MCP",
-                    "Junta RAG, tools com confirmação, Session API e MCP num só fluxo", Fase.PROJETO_FINAL, false, false));
+                    "Junta RAG, tools com confirmação, Session API e MCP num só fluxo", Fase.PROJETO_FINAL, false, true));
 
     private static ModuloLab m(int numero, String slug, String titulo, String recurso, String resumo,
                                Fase fase, boolean novo, boolean implementado) {

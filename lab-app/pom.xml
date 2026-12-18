@@ -59,6 +59,18 @@
             <groupId>com.gervasiodbjr</groupId>
             <artifactId>lab-mcp</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-observabilidade</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-avaliacao</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.gervasiodbjr</groupId>
+            <artifactId>lab-agente</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

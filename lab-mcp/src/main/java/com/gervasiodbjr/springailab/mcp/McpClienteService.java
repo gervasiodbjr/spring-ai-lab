@@ -206,15 +206,10 @@ public class McpClienteService implements SmartLifecycle {
         if (!StringUtils.hasText(pergunta)) {
             throw new IllegalArgumentException("Escreva a pergunta.");
         }
-        McpSyncClient client = abrir(id);
         GravadorFerramentas gravador = new GravadorFerramentas();
         List<String> avisos = new ArrayList<>();
 
-        List<ToolCallback> callbacks = Arrays.stream(new SyncMcpToolCallbackProvider(client).getToolCallbacks())
-                .filter(cb -> permitidas.isEmpty() || permitidas.stream()
-                        .anyMatch(nome -> nomeBate(cb.getToolDefinition().name(), nome)))
-                .map(gravador::embrulhar)
-                .toList();
+        List<ToolCallback> callbacks = ferramentas(id, permitidas).stream().map(gravador::embrulhar).toList();
         if (callbacks.isEmpty()) {
             avisos.add("Nenhuma ferramenta registrada: o modelo respondeu só com o que sabe.");
         }
@@ -242,6 +237,18 @@ public class McpClienteService implements SmartLifecycle {
                 : resposta.getMetadata().getUsage().getTotalTokens();
         return new Conversa(texto, ms, tokens,
                 callbacks.stream().map(cb -> cb.getToolDefinition().name()).toList(), chamadas, avisos);
+    }
+
+    /**
+     * As tools do servidor como {@link ToolCallback}s, prontas para qualquer ChatClient (o agente do módulo 23 as
+     * usa assim). {@code permitidas} vazio libera todas.
+     */
+    public List<ToolCallback> ferramentas(String id, Set<String> permitidas) {
+        McpSyncClient client = abrir(id);
+        return Arrays.stream(new SyncMcpToolCallbackProvider(client).getToolCallbacks())
+                .filter(cb -> permitidas.isEmpty() || permitidas.stream()
+                        .anyMatch(nome -> nomeBate(cb.getToolDefinition().name(), nome)))
+                .toList();
     }
 
     /** O Spring AI prefixa o nome da tool com o da conexão ({@code spring_ai_mcp_client_...}): compara pelo final. */
