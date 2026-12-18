@@ -1,0 +1,24 @@
+# Perfil "gateway" (opt-in): o Lab re-expõe, no seu servidor MCP (/mcp), as tools dos servidores a que ele se conecta
+# pela autoconfig do cliente (spring.ai.mcp.client.*). Ligue com: --spring.profiles.active=gateway
+#
+# Atenção:
+#  - as conexões abaixo abrem NA PARTIDA (diferente das de lab.mcp.conexoes, que abrem sob demanda pela tela);
+#  - não aponte para o /mcp do próprio app: o servidor re-exporia as próprias tools em loop;
+#  - tudo o que o downstream oferecer sai por /mcp, inclusive tools que escrevem: este endpoint não tem autenticação.
+spring:
+  ai:
+    mcp:
+      server:
+        expose-mcp-client-tools: true
+      client:
+        streamable-http:
+          connections:
+            downstream:
+              url: ${LAB_MCP_DOWNSTREAM:http://localhost:8081}
+              endpoint: /mcp
+        # Exemplo com um servidor stdio (baixa o pacote do npm na partida; só ligue se confiar nele):
+        # stdio:
+        #   connections:
+        #     filesystem:
+        #       command: npx
+        #       args: ["-y", "@modelcontextprotocol/server-filesystem", "./docs"]

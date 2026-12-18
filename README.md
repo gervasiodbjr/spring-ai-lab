@@ -164,3 +164,12 @@ Abra http://localhost:8080.
   não foram feitos: os testes do Lab usam um servidor HTTP falso e não dependem de Docker.
 - O agente do módulo 23 grava na sessão só a pergunta e a resposta final de cada turno, e as consultas passam pelo
   servidor MCP do próprio app (`lab-local`), que precisa estar no ar; sem ele, cai para as tools locais com aviso.
+
+## Gateway MCP (`expose-mcp-client-tools`)
+
+O perfil `gateway` (`application-gateway.yaml`, desligado por padrão) liga `spring.ai.mcp.server.expose-mcp-client-tools`
+e abre, na partida, uma conexão `spring.ai.mcp.client.streamable-http` com um servidor downstream
+(`LAB_MCP_DOWNSTREAM`, padrão `http://localhost:8081`). As tools do downstream saem também por `/mcp`, **com o nome
+original, sem prefixo**: se o downstream tiver uma tool com o mesmo nome de uma do Lab, o app não sobe
+(`Tool with name '...' is already registered`). Para um gateway puro, desligue as tools do Lab com
+`--spring.ai.mcp.server.annotation-scanner.enabled=false`.
