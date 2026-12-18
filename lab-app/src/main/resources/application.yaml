@@ -40,7 +40,7 @@ spring:
         request-timeout: 30s
     ollama:
       # Usado pela autoconfig de embeddings do Ollama (módulos 12–14). O chat usa lab.ai.provedores.ollama.
-      base-url: http://localhost:11434
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       embedding:
         model: nomic-embed-text
       init:
