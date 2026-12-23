@@ -140,7 +140,7 @@ export ANTHROPIC_API_KEY=...
 mvn -pl lab-app spring-boot:run
 ```
 
-Open http://localhost:8080.
+Open http://localhost:8090.
 
 The UI is available in Portuguese (default) and in English, via the language menu or with `?lang=en|pt-BR` in the URL.
 
@@ -149,7 +149,7 @@ The UI is available in Portuguese (default) and in English, via the language men
 
 ## MCP (modules 19 and 20)
 
-- The module 20 server starts together with the app, at `http://localhost:8080/mcp` (Streamable HTTP, **without authentication**:
+- The module 20 server starts together with the app, at `http://localhost:8090/mcp` (Streamable HTTP, **without authentication**:
   synthetic data only, only on `localhost`). The module 20 screen shows the commands to connect clients.
 - The module 19 connections are configured in `lab.mcp.conexoes` and open from the screen. `lab-local` needs nothing;
   `filesystem` and `github` use `npx` (Node.js), which downloads the package on the first connection. The GitHub one requires

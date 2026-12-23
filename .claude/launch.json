@@ -5,7 +5,7 @@
       "name": "spring-ai-lab",
       "runtimeExecutable": "mvn",
       "runtimeArgs": ["-q", "-pl", "lab-app", "spring-boot:run"],
-      "port": 8080
+      "port": 8090
     },
     {
       "name": "spring-ai-lab-8081",

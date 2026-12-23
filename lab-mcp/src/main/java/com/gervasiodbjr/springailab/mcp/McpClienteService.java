@@ -322,7 +322,7 @@ public class McpClienteService implements SmartLifecycle {
     }
 
     private String urlBase(Conexao conexao) {
-        String porta = ambiente.getProperty("local.server.port", ambiente.getProperty("server.port", "8080"));
+        String porta = ambiente.getProperty("local.server.port", ambiente.getProperty("server.port", "8090"));
         return conexao.url().replace("{porta}", porta);
     }
 

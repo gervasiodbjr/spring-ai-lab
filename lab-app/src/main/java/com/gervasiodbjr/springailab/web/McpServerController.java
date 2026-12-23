@@ -28,7 +28,7 @@ class McpServerController {
 
     @GetMapping("/modulos/mcp-server")
     String pagina(Model model) {
-        String porta = ambiente.getProperty("local.server.port", ambiente.getProperty("server.port", "8080"));
+        String porta = ambiente.getProperty("local.server.port", ambiente.getProperty("server.port", "8090"));
         String endpoint = ambiente.getProperty("spring.ai.mcp.server.streamable-http.mcp-endpoint", "/mcp");
         model.addAttribute("modulo", ModuloLab.porSlug("mcp-server").orElseThrow());
         model.addAttribute("url", "http://localhost:" + porta + endpoint);
