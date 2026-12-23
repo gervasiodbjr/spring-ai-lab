@@ -1,4 +1,4 @@
-[Português](README.md) | [English](README.en.md)
+[Português](README.pt-BR.md) | [English](README.md)
 
 # Spring AI Lab — `com.gervasiodbjr:spring-ai-lab`
 
