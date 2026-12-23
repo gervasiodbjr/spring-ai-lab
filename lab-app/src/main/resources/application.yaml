@@ -194,4 +194,4 @@ lab:
           - meta-llama/llama-4-maverick
 
 server:
-  port: 8080
+  port: 8090

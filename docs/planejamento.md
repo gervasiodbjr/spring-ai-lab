@@ -20,7 +20,7 @@ A branch `main` do spring-ai está na versão **2.1.1-SNAPSHOT** e pede **Spring
 </parent>
 
 <properties>
-  <spring-ai.version>2.1.1-SNAPSHOT</spring-ai.version>
+  <spring-ai.version>2.1.1</spring-ai.version>
 </properties>
 
 <dependencyManagement>
@@ -77,7 +77,7 @@ repositories {
 }
 
 dependencies {
-    implementation platform("org.springframework.ai:spring-ai-bom:2.1.1-SNAPSHOT")
+    implementation platform("org.springframework.ai:spring-ai-bom:2.1.1")
     implementation 'org.springframework.ai:spring-ai-starter-model-openai'
     implementation 'org.springframework.boot:spring-boot-starter-web'
 }
@@ -110,7 +110,7 @@ cd spring-ai
 
 
 
-Isso instala a `2.1.1-SNAPSHOT` no seu `~/.m2` local. A partir daí você só precisa do BOM e dos starters, sem os repositórios remotos.
+Isso instala a `2.1.1` no seu `~/.m2` local. A partir daí você só precisa do BOM e dos starters, sem os repositórios remotos.
 
 
 
@@ -163,7 +163,7 @@ há 49 min.
 
 
 
-Dê sugestões de um sistema web para estudo e exploração dos recursos do spring-ai 2.1.1-SNAPSHOT (recursos antigos e novos, mas já na forma como a nova versão implementa)
+Dê sugestões de um sistema web para estudo e exploração dos recursos do spring-ai 2.1.1 (recursos antigos e novos, mas já na forma como a nova versão implementa)
 
 
 
@@ -171,7 +171,7 @@ há 44 min.
 
 
 
-Aqui vão três formas de montar o sistema e, depois, a que eu recomendo, com um módulo para cada recurso. Os nomes dos recursos vêm do README da `main` (2.1.1-SNAPSHOT). Os nomes exatos de classes e métodos de recursos novos, como a Session API, Tool Search, Decision e Semantic Caching, ainda podem mudar no snapshot. Confira na reference doc antes de codar.
+Aqui vão três formas de montar o sistema e, depois, a que eu recomendo, com um módulo para cada recurso. Os nomes dos recursos vêm do README da `main` (2.1.1). Os nomes exatos de classes e métodos de recursos novos, como a Session API, Tool Search, Decision e Semantic Caching, ainda podem mudar no snapshot. Confira na reference doc antes de codar.
 
 
 
@@ -230,7 +230,7 @@ Em cada tela, sugiro uma aba **"Código"** com o trecho Java que roda ali e uma 
 
 
 
-- **Backend:** Spring Boot 4.2 + Spring AI 2.1.1-SNAPSHOT, Java 21 ou 25, Spring MVC com SSE para streaming. Um módulo Maven por grupo de recursos (`lab-chat`, `lab-tools`, `lab-rag`, `lab-mcp`…) ajuda a ver quais starters cada um puxa.
+- **Backend:** Spring Boot 4.2 + Spring AI 2.1.1, Java 21 ou 25, Spring MVC com SSE para streaming. Um módulo Maven por grupo de recursos (`lab-chat`, `lab-tools`, `lab-rag`, `lab-mcp`…) ajuda a ver quais starters cada um puxa.
 - **Frontend:** Angular, que você já usa, ou Thymeleaf + HTMX se quiser ficar 100% em Java.
 - **Modelos:** Ollama local como padrão (custo zero, ex.: `qwen3`, `llama3.x`, `nomic-embed-text`). Um perfil `cloud`liga OpenAI ou Anthropic para comparar.
 - **Dados:** PostgreSQL + PGVector (vector store e JDBC da Session no mesmo banco). Redis como segunda opção de vector store e cache.
