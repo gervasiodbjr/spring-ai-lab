@@ -2,7 +2,7 @@
 
 # Spring AI Lab — `com.gervasiodbjr:spring-ai-lab`
 
-Web playground for studying **Spring AI 2.1.1-SNAPSHOT** (Spring Boot 4.2): one screen per feature,
+Web playground for studying **Spring AI 2.1.1** (Spring Boot 4.2): one screen per feature,
 all in the same fictional domain, **Lab DTVM**, a fund administrator with synthetic data.
 The full plan (22 modules, 6 phases) is in [docs/planejamento.en.md](docs/planejamento.en.md) and in the
 diagram in [docs/](docs/).
@@ -38,7 +38,7 @@ diagram in [docs/](docs/).
 ## Structure
 
 ```
-spring-ai-lab (parent pom: Boot 4.2.0 + Spring AI 2.1.1-SNAPSHOT BOM + snapshot repositories)
+spring-ai-lab (parent pom: Boot 4.2.0 + Spring AI 2.1.1 BOM + snapshot repositories)
 ├── lab-core        fictional domain (Fundo, Cliente, Posicao, DadosSinteticos) and module catalog
 ├── lab-provedores  ChatModels for Ollama, OpenAI, Anthropic, Gemini and OpenRouter, built from lab.ai.*
 ├── lab-chat        phase 1 — fundamentals (ChatBasicoService, TrocaProvedorService, PromptsService,
