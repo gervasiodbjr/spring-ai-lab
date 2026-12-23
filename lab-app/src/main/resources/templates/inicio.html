@@ -5,24 +5,19 @@
 <body>
 <main class="conteudo">
     <h1>Spring AI Lab <code>com.gervasiodbjr:spring-ai-lab</code></h1>
-    <p class="lead">
-        Playground para estudar o Spring AI 2.1.1-SNAPSHOT: uma tela por recurso, todas no mesmo domínio
-        fictício (a <strong>Lab DTVM</strong>, uma administradora de fundos com dados sintéticos).
-        Siga as fases da esquerda para a direita até o agente final. Cada tela tem as abas
-        <strong>Código</strong> e <strong>Diferença da 1.x</strong>.
-    </p>
+    <p class="lead" th:utext="#{inicio.lead}">lead</p>
     <p class="legenda">
-        <span class="selo-novo">2.x</span> recurso novo na 2.x ·
-        <span class="pendente-txt">cinza</span> = tela ainda não implementada
+        <span class="selo-novo">2.x</span> <span th:text="#{inicio.legenda.novo}">novo</span> ·
+        <span class="pendente-txt" th:text="#{inicio.legenda.cinza}">cinza</span> <span th:text="#{inicio.legenda.pendente}">pendente</span>
     </p>
 
     <div class="fases">
         <section class="fase" th:each="grupo : ${menu}">
-            <h2 th:text="${grupo.key.numero() + ' · ' + grupo.key.titulo()}">1 · Fundamentos</h2>
+            <h2 th:text="|${grupo.key.numero()} · #{__${'fase.' + grupo.key.name()}__}|">1 · Fundamentos</h2>
             <a class="cartao" th:each="m : ${grupo.value}"
                th:href="@{/modulos/{slug}(slug=${m.slug()})}"
                th:classappend="${(m.novoNo2x() ? 'novo ' : '') + (m.implementado() ? 'pronto' : '')}">
-                <strong th:text="${m.numero() + ' · ' + m.titulo()}">1 · Chat básico</strong>
+                <strong th:text="|${m.numero()} · #{__${'modulo.' + m.slug() + '.titulo'}__}|">1 · Chat básico</strong>
                 <span th:text="${m.recurso()}">ChatClient</span>
             </a>
         </section>

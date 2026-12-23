@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:fragment="pagina(titulo, conteudo)">
+<html th:lang="${#locale.toLanguageTag()}" lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:fragment="pagina(titulo, conteudo)">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,14 +10,18 @@
 <body>
 <aside class="menu">
     <a class="marca" th:href="@{/}">Spring AI Lab<small>2.1.1-SNAPSHOT</small></a>
+    <div class="idiomas">
+        <a th:href="@{''(lang='pt-BR')}" th:classappend="${#locale.language == 'pt' ? 'ativo' : ''}" hreflang="pt-BR">Português</a>
+        <a th:href="@{''(lang='en')}" th:classappend="${#locale.language == 'en' ? 'ativo' : ''}" hreflang="en">English</a>
+    </div>
     <nav>
         <section th:each="grupo : ${menu}">
-            <h2 th:text="${grupo.key.numero() + ' · ' + grupo.key.titulo()}">1 · Fundamentos</h2>
+            <h2 th:text="|${grupo.key.numero()} · #{__${'fase.' + grupo.key.name()}__}|">1 · Fundamentos</h2>
             <a th:each="m : ${grupo.value}"
                th:href="@{/modulos/{slug}(slug=${m.slug()})}"
                th:classappend="${(modulo != null and modulo.slug() == m.slug() ? 'ativo ' : '') + (m.implementado() ? '' : 'pendente')}">
                 <span class="num" th:text="${m.numero()}">1</span>
-                <span th:text="${m.titulo()}">Chat básico</span>
+                <span th:text="#{__${'modulo.' + m.slug() + '.titulo'}__}">Chat básico</span>
                 <span class="selo-novo" th:if="${m.novoNo2x()}">2.x</span>
             </a>
         </section>

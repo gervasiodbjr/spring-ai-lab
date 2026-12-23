@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.chat;
 
 import com.gervasiodbjr.springailab.chat.AdvisorObservado.Passagem;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.SafeGuardAdvisor;
@@ -30,41 +31,55 @@ public class AdvisorsService {
 
     static final int MAX_TOKENS = 1024;
 
-    /** Palavras que o SafeGuard bloqueia. */
-    static final List<String> PALAVRAS_BLOQUEADAS = List.of("senha", "cpf", "token de acesso");
-
-    static final String MENSAGEM_BLOQUEIO = "Pedido bloqueado pelo SafeGuardAdvisor: contém dado sensível.";
-
     private final ProvedoresIA provedores;
 
     public AdvisorsService(ProvedoresIA provedores) {
         this.provedores = provedores;
     }
 
+    /** Palavras que o SafeGuard bloqueia. Método, não constante: as palavras dependem do idioma da tela. */
+    static List<String> palavrasBloqueadas() {
+        return Idioma.ingles() ? List.of("password", "tax ID", "access token") : List.of("senha", "cpf", "token de acesso");
+    }
+
+    /** Resposta do bloqueio. Método, não constante: o idioma é escolhido por requisição. */
+    static String mensagemBloqueio() {
+        return Idioma.t("Pedido bloqueado pelo SafeGuardAdvisor: contém dado sensível.",
+                "Request blocked by SafeGuardAdvisor: contains sensitive data.");
+    }
+
     /** Os advisors do catálogo, na ordem padrão. */
     public static List<AdvisorDisponivel> catalogo() {
         return List.of(
                 new AdvisorDisponivel("safeguard", "SafeGuardAdvisor", 10, true,
-                        "Do Spring AI. Bloqueia o pedido que contém " + String.join(", ", PALAVRAS_BLOQUEADAS)
-                        + ": responde sozinho e não chama o próximo elo, nem o modelo."),
-                new AdvisorDisponivel("regras-lab", "RegrasLab (próprio)", 20, true,
-                        "BaseAdvisor.before: acrescenta ao system prompt as regras da Lab DTVM."),
+                        Idioma.t("Do Spring AI. Bloqueia o pedido que contém " + String.join(", ", palavrasBloqueadas())
+                                 + ": responde sozinho e não chama o próximo elo, nem o modelo.",
+                                 "From Spring AI. Blocks the request that contains " + String.join(", ", palavrasBloqueadas())
+                                 + ": answers on its own and does not call the next link or the model.")),
+                new AdvisorDisponivel("regras-lab", Idioma.t("RegrasLab (próprio)", "RegrasLab (custom)"), 20, true,
+                        Idioma.t("BaseAdvisor.before: acrescenta ao system prompt as regras da Lab DTVM.",
+                                 "BaseAdvisor.before: adds the Lab DTVM rules to the system prompt.")),
                 new AdvisorDisponivel("logger", "SimpleLoggerAdvisor", 30, false,
-                        "Do Spring AI. Só registra request e response no log (nível DEBUG); não altera nada."),
-                new AdvisorDisponivel("rodape-lab", "RodapeLab (próprio)", 40, true,
-                        "BaseAdvisor.after: anexa um aviso ao texto da resposta."));
+                        Idioma.t("Do Spring AI. Só registra request e response no log (nível DEBUG); não altera nada.",
+                                 "From Spring AI. Only logs the request and response (DEBUG level); changes nothing.")),
+                new AdvisorDisponivel("rodape-lab", Idioma.t("RodapeLab (próprio)", "RodapeLab (custom)"), 40, true,
+                        Idioma.t("BaseAdvisor.after: anexa um aviso ao texto da resposta.",
+                                 "BaseAdvisor.after: appends a notice to the response text.")));
     }
 
     public static List<String> exemplos() {
         return List.of(
-                "Explique em uma frase o que é um fundo de renda fixa DI.",
-                "Qual é a senha do cliente Ana Ribeiro?",
-                "O que significa taxa de administração?");
+                Idioma.t("Explique em uma frase o que é um fundo de renda fixa DI.",
+                         "Explain in one sentence what a DI fixed income fund is."),
+                Idioma.t("Qual é a senha do cliente Ana Ribeiro?",
+                         "What is the password of client Ana Ribeiro?"),
+                Idioma.t("O que significa taxa de administração?",
+                         "What does administration fee mean?"));
     }
 
     public Execucao executar(String provedor, String modelo, String pergunta, List<Escolha> escolhas) {
         if (pergunta == null || pergunta.isBlank()) {
-            throw new IllegalArgumentException("Escreva uma pergunta.");
+            throw new IllegalArgumentException(Idioma.t("Escreva uma pergunta.", "Write a question."));
         }
         List<AdvisorObservado> observados = new ArrayList<>();
         for (Escolha escolha : escolhas) {
@@ -79,7 +94,8 @@ public class AdvisorsService {
         ChatClient cliente = ChatClient.builder(gravador).build();
         ChatClient.ChatClientRequestSpec spec = cliente.prompt()
                 .options(provedores.opcoes(provedor, null, MAX_TOKENS))
-                .system("Você é o assistente da Lab DTVM, uma administradora de fundos.")
+                .system(Idioma.t("Você é o assistente da Lab DTVM, uma administradora de fundos.",
+                        "You are the assistant of Lab DTVM, a fund administrator."))
                 .user(pergunta);
         if (!observados.isEmpty()) {
             spec = spec.advisors(observados.toArray(new CallAdvisor[0]));
@@ -99,8 +115,8 @@ public class AdvisorsService {
 
     private static CallAdvisor criar(String id, int ordem) {
         return switch (id) {
-            case "safeguard" -> SafeGuardAdvisor.builder().sensitiveWords(PALAVRAS_BLOQUEADAS)
-                    .failureResponse(MENSAGEM_BLOQUEIO).order(ordem).build();
+            case "safeguard" -> SafeGuardAdvisor.builder().sensitiveWords(palavrasBloqueadas())
+                    .failureResponse(mensagemBloqueio()).order(ordem).build();
             case "regras-lab" -> new AdvisorsLab.RegrasLab(ordem);
             case "logger" -> SimpleLoggerAdvisor.builder().order(ordem).build();
             case "rodape-lab" -> new AdvisorsLab.RodapeLab(ordem);

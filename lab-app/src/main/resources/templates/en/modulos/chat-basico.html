@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Basic chat · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 1 · Fundamentals</p>
+    <h1>1 · Basic chat</h1>
+    <p class="lead"><strong>ChatClient</strong> — the same prompt with <code>.call()</code> (waits for the whole
+        answer) and with <code>.stream()</code> (receives it chunk by chunk over SSE). Compare the latency.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-chat" hx-post="/modulos/chat-basico/call" hx-target="#resultado-call"
+                  hx-indicator="#carregando-call">
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <textarea name="mensagem" id="mensagem" rows="3" required>Explain in three sentences what the share price of an investment fund is.</textarea>
+                <div class="botoes">
+                    <button type="submit">.call()</button>
+                    <button type="button" id="btn-stream">.stream()</button>
+                </div>
+            </form>
+
+            <div class="colunas">
+                <div>
+                    <h3>.call() <span id="carregando-call" class="htmx-indicator">waiting…</span></h3>
+                    <div id="resultado-call" class="saida">—</div>
+                </div>
+                <div>
+                    <h3>.stream() <span id="metricas-stream" class="metricas"></span></h3>
+                    <div id="resultado-stream" class="saida">—</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-chat: ChatBasicoService
+public RespostaChat perguntar(String provedor, String modelo, String mensagem) {
+    ChatClient chatClient = provedores.chatClientBuilder(provedor, modelo)   // ChatModel for the chosen pair
+            .defaultSystem(SYSTEM).build();
+    ChatResponse resposta = chatClient.prompt().user(mensagem)
+            .call().chatResponse();                          // blocks until the end
+    Usage uso = resposta.getMetadata().getUsage();          // prompt and response tokens
+    ...
+}
+
+public Flux&lt;String&gt; perguntarEmStreaming(String provedor, String modelo, String mensagem) {
+    return cliente(provedor, modelo).prompt().user(mensagem)
+            .stream().content();                            // Flux with the chunks
+}
+
+// lab-provedores: FabricaChatModel builds each ChatModel with its implementation builder
+case OLLAMA    -&gt; OllamaChatModel.builder().ollamaApi(OllamaApi.builder().baseUrl(url).build())
+                      .options(OllamaChatOptions.builder().model(modelo).build())...
+case OPENAI    -&gt; OpenAiChatModel.builder()      // OpenAI and OpenRouter: only the base-url changes
+                      .options(OpenAiChatOptions.builder().apiKey(k).baseUrl(url).model(modelo).build())...
+case ANTHROPIC -&gt; AnthropicChatModel.builder()
+                      .options(AnthropicChatOptions.builder().apiKey(k).model(modelo).build())...
+case GEMINI    -&gt; GoogleGenAiChatModel.builder().genAiClient(Client.builder().apiKey(k).build())
+                      .options(GoogleGenAiChatOptions.builder().model(modelo).build())...
+
+// Controller MVC: returning Flux&lt;ServerSentEvent&lt;...&gt;&gt; with produces = text/event-stream
+// already makes Spring MVC write SSE, with no need for WebFlux.</code></pre>
+            <p>Files: <code>lab-chat/.../ChatBasicoService.java</code>,
+                <code>lab-provedores/.../FabricaChatModel.java</code> and
+                <code>lab-app/.../web/ChatBasicoController.java</code>. Providers and models:
+                <code>lab.ai.provedores</code> in <code>application.yaml</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li><code>ChatClient</code> and the <code>prompt().user().call()/stream()</code> chain are unchanged.</li>
+                <li>Boot 3.5 → <strong>Boot 4.x</strong>: the web starter is now called
+                    <code>spring-boot-starter-webmvc</code>.</li>
+                <li>Ollama: the model is now <code>spring.ai.ollama.chat.model</code>; the 1.x
+                    <code>spring.ai.ollama.chat.options.model</code> is deprecated.</li>
+                <li>OpenAI and Anthropic now use the <strong>official SDKs</strong> (openai-java and anthropic-java);
+                    the 1.x <code>OpenAiApi</code>/<code>AnthropicApi</code> gave way to <code>apiKey</code> and
+                    <code>baseUrl</code> in the <code>ChatOptions</code> themselves.</li>
+                <li>Gemini: the starter is <code>spring-ai-starter-model-google-genai</code> (SDK
+                    <code>com.google.genai</code>), with an AI Studio key or Vertex AI.</li>
+                <li><code>spring.ai.model.chat</code> picks which chat autoconfiguration is active; with
+                    <code>none</code>, ChatModels are built by hand, as the Lab does to have several providers.</li>
+                <li>As you study, write down here other changes you find (your own migration guide).</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by POST /modulos/chat-basico/call -->
+    <th:block th:fragment="resultado-call">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${resposta}">
+            <p class="metricas">
+                <span th:text="${resposta.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${'tokens: ' + (resposta.tokensPrompt() ?: '?') + ' prompt + '
+                        + (resposta.tokensResposta() ?: '?') + ' response'}">tokens</span> ·
+                <span th:text="${resposta.modelo() ?: ''}">modelo</span>
+                <th:block th:if="${resposta.motivoFim()}"> ·
+                    <span th:text="${'finish: ' + resposta.motivoFim()}">finish: STOP</span></th:block>
+            </p>
+            <div class="texto" th:text="${resposta.texto()}">texto</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const seletor = ligarSeletorModelo(document.querySelector('#form-chat .seletor-modelo'));
+
+        document.getElementById('btn-stream').addEventListener('click', () => {
+            // Not a submit button: validate the form by hand (e.g. "Other model…" with no name).
+            if (!document.getElementById('form-chat').reportValidity()) return;
+            const mensagem = document.getElementById('mensagem').value;
+            const parametros = new URLSearchParams({
+                provedor: seletor.provedor(), modelo: seletor.modelo(), mensagem});
+            const saida = document.getElementById('resultado-stream');
+            const metricas = document.getElementById('metricas-stream');
+            saida.innerHTML = '<div class="texto"></div>';
+            const texto = saida.firstChild;
+            const inicio = performance.now();
+            let primeiro = null, pedacos = 0;
+            metricas.textContent = 'waiting…';
+
+            const fonte = new EventSource('/modulos/chat-basico/stream?' + parametros);
+            fonte.addEventListener('token', (e) => {
+                if (primeiro === null) primeiro = performance.now() - inicio;
+                pedacos++;
+                texto.textContent += JSON.parse(e.data).t;
+            });
+            const fechar = () => {
+                fonte.close();
+                const total = Math.round(performance.now() - inicio);
+                metricas.textContent = `1st chunk in ${Math.round(primeiro ?? total)} ms · total ${total} ms · ${pedacos} chunks`;
+            };
+            fonte.addEventListener('fim', fechar);
+            fonte.addEventListener('erro', (e) => {
+                saida.innerHTML = '';
+                const div = document.createElement('div');
+                div.className = 'erro';
+                div.textContent = JSON.parse(e.data).t;
+                saida.appendChild(div);
+                fechar();
+            });
+            fonte.onerror = fechar;
+        });
+    </script>
+</main>
+</body>
+</html>

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Advisors · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 2 · Tools and state</p>
+    <h1>10 · Advisors</h1>
+    <p class="lead"><strong>Advisors</strong> are the links of the chain that the <code>ChatClient</code> goes through around the
+        model call: each one receives the request, can change it (or answer on its own and stop the chain), passes it
+        on and then receives the response, which it can also change. Turn the advisors on and off, change the order and see
+        the request and the response before and after each one.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-advisors">
+                <table class="tabela">
+                    <thead><tr><th>On</th><th>Advisor</th><th>Order</th><th>What it does</th></tr></thead>
+                    <tbody>
+                    <tr th:each="a : ${advisors}">
+                        <td><input type="checkbox" th:name="${'ligado.' + a.id()}" value="true"
+                                   th:checked="${a.ligadoPorPadrao()}"></td>
+                        <td th:text="${a.titulo()}">advisor</td>
+                        <td><input type="number" class="ordem" th:name="${'ordem.' + a.id()}"
+                                   th:value="${a.ordemPadrao()}"></td>
+                        <td th:text="${a.descricao()}">description</td>
+                    </tr>
+                    </tbody>
+                </table>
+                <p class="dica">A lower order stays further out: it sees the request first and the response last.</p>
+
+                <label class="campo">Question
+                    <textarea name="pergunta" rows="3" required th:text="${exemplos.get(0)}"></textarea>
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-exemplo" th:each="e, i : ${exemplos}"
+                            th:attr="data-texto=${e}" th:text="${'Exemplo ' + (i.index + 1)}">Example</button>
+                </div>
+
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="submit">Send</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-chat: AdvisorsLab — a custom advisor is a BaseAdvisor
+class RegrasLab implements BaseAdvisor {
+    public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+        return request.mutate()
+                .prompt(request.prompt().augmentSystemMessage("Regras da Lab DTVM: ..."))
+                .build();
+    }
+    public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+        return response;
+    }
+    public int getOrder() { return 20; }       // lower = further out
+    public String getName() { return "regras-lab"; }
+}
+
+// Assembling the chain
+ChatClient.create(chatModel).prompt()
+        .advisors(SafeGuardAdvisor.builder().sensitiveWords(List.of("senha")).order(10).build(),
+                  new RegrasLab(), new RodapeLab())
+        .user(pergunta)
+        .call().chatResponse();</code></pre>
+            <ul>
+                <li>To show the before and the after, each advisor is wrapped in an <code>AdvisorObservado</code>:
+                    a <code>CallAdvisor</code> that takes a snapshot of the request that comes in, of what goes out to the next link
+                    (a proxy of the <code>CallAdvisorChain</code> intercepts the <code>nextCall</code>), of the response that
+                    comes back and of the one it returns.</li>
+                <li>The <code>SafeGuardAdvisor</code> does not call the chain when it blocks: the advisors inside it and the
+                    model are not even reached.</li>
+                <li>The <code>GravadorChatModel</code> (the same one from module 4) shows the prompt that reached the model.</li>
+            </ul>
+            <p>Files: <code>lab-chat/.../AdvisorsService.java</code>, <code>AdvisorsLab.java</code>,
+                <code>AdvisorObservado.java</code> and <code>lab-app/.../web/AdvisorsController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>The advisor chain has existed since 1.0; the contract changed along the way: the request and the response
+                    travel in <code>ChatClientRequest</code> and <code>ChatClientResponse</code> (records with
+                    <code>context</code>), in place of the old <code>AdvisedRequest</code>/<code>AdvisedResponse</code>.</li>
+                <li><code>BaseAdvisor</code> gives the simplest way to write one: only <code>before</code> and
+                    <code>after</code>, and the interface takes care of calling the chain, in synchronous mode and in streaming.</li>
+                <li>Conversation memory now comes from the Session API (module 9), which enters the chain through advisors
+                    (<code>SessionAdvisors</code>), in place of <code>MessageChatMemoryAdvisor</code> with
+                    <code>ChatMemory</code>.</li>
+                <li>In <code>ToolCallAdvisor</code> and <code>StructuredOutputValidationAdvisor</code> the advisor calls the
+                    chain more than once (tool loop, retry): the order matters for whoever sees each trip
+                    to the model.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /enviar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${execucao}">
+            <h3 class="titulo-saida">Chain, from outside in</h3>
+            <p class="dica" th:if="${execucao.passagens().isEmpty()}">No advisor on: the ChatClient called the model
+                directly.</p>
+            <div class="advisor-passagem" th:each="p, i : ${execucao.passagens()}">
+                <p class="advisor-titulo">
+                    <span th:text="${(i.index + 1) + '. ' + p.nome()}">1. name</span>
+                    <span class="metricas" th:text="${'order ' + p.ordem()}">ordem 10</span>
+                    <span class="selo selo-parou" th:if="${p.interrompeu()}">stopped the chain</span>
+                    <span class="selo" th:if="${p.alterouRequest()}">changed the request</span>
+                    <span class="selo" th:if="${p.alterouResposta()}">changed the response</span>
+                    <span class="selo selo-neutro"
+                          th:if="${!p.interrompeu() &amp;&amp; !p.alterouRequest() &amp;&amp; !p.alterouResposta()}">just passed it on</span>
+                </p>
+                <div class="advisor-colunas">
+                    <div>
+                        <p class="campo">Request that came in</p>
+                        <div class="texto bloco" th:text="${p.entrada().texto()}">input</div>
+                    </div>
+                    <div>
+                        <p class="campo">Request that went out</p>
+                        <div class="texto bloco" th:if="${p.saida()}" th:text="${p.saida().texto()}">output</div>
+                        <div class="texto bloco" th:unless="${p.saida()}">— did not call the next link</div>
+                    </div>
+                </div>
+                <div class="advisor-colunas">
+                    <div>
+                        <p class="campo">Response that came back from inside</p>
+                        <div class="texto bloco" th:if="${p.respostaDeDentro()}"
+                             th:text="${p.respostaDeDentro().texto()}">resposta</div>
+                        <div class="texto bloco" th:unless="${p.respostaDeDentro()}">—</div>
+                    </div>
+                    <div>
+                        <p class="campo">Response it returned</p>
+                        <div class="texto bloco" th:text="${p.respostaDevolvida().texto()}">resposta</div>
+                    </div>
+                </div>
+            </div>
+
+            <h3 class="titulo-saida">What reached the model</h3>
+            <th:block th:if="${execucao.chamouModelo()}">
+                <div class="mensagem" th:each="m : ${execucao.promptAoModelo()}"
+                     th:classappend="${m.papel() == 'SYSTEM'} ? 'papel-system' : 'papel-user'">
+                    <span class="papel" th:text="${m.papel()}">USER</span>
+                    <div class="texto" th:text="${m.texto()}">texto</div>
+                </div>
+            </th:block>
+            <p class="dica" th:unless="${execucao.chamouModelo()}">Nothing: an advisor answered on its own and the model
+                was not called.</p>
+
+            <h3 class="titulo-saida">Final response</h3>
+            <p class="metricas">
+                <span th:text="${execucao.resposta().latenciaMs()} + ' ms'">0 ms</span>
+                <th:block th:if="${execucao.chamouModelo()}"> ·
+                    <span th:text="${'tokens: ' + (execucao.resposta().tokensPrompt() ?: '?') + ' + '
+                            + (execucao.resposta().tokensResposta() ?: '?')}">tokens</span> ·
+                    <span th:text="${execucao.resposta().modelo() ?: ''}">modelo</span></th:block>
+            </p>
+            <div class="texto" th:text="${execucao.resposta().texto()}">texto</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-advisors');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        document.querySelectorAll('.js-exemplo').forEach((b) =>
+            b.addEventListener('click', () => { form.pergunta.value = b.dataset.texto; }));
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            status.textContent = 'waiting for the model…';
+            fetch('/modulos/advisors/enviar', {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+    </script>
+</main>
+</body>
+</html>

@@ -2,6 +2,7 @@ package com.gervasiodbjr.springailab.chat;
 
 import com.gervasiodbjr.springailab.chat.GravadorChatModel.Chamada;
 import com.gervasiodbjr.springailab.chat.NotaCorretagem.Operacao;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClient.EntityParamSpec;
@@ -49,9 +50,15 @@ public class SaidaEstruturadaService {
     /** A nota inteira em JSON passa de mil tokens; modelos que "pensam" gastam outro tanto antes. */
     static final int MAX_TOKENS = 4096;
 
-    static final String SYSTEM = """
-            Você extrai dados de documentos da Lab DTVM, uma administradora de fundos fictícia.
-            Use somente o que está no documento. Valores em reais com ponto decimal, datas no formato ISO.""";
+    /** Instrução de sistema, em método: o idioma é escolhido por requisição. */
+    static String system() {
+        return Idioma.t("""
+                Você extrai dados de documentos da Lab DTVM, uma administradora de fundos fictícia.
+                Use somente o que está no documento. Valores em reais com ponto decimal, datas no formato ISO.""",
+                """
+                You extract data from documents of Lab DTVM, a fictitious fund administrator.
+                Use only what is in the document. Values in reais with a decimal point, dates in ISO format.""");
+    }
 
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
@@ -76,12 +83,18 @@ public class SaidaEstruturadaService {
         boolean temSchema = StringUtils.hasText(conversor.getJsonSchema());
         boolean validar = pedido.validar() && temSchema;
         if (pedido.validar() && !temSchema) {
-            avisos.add(conversor.getClass().getSimpleName() + " não tem JSON Schema: validateSchema() foi ignorado "
-                       + "(o StructuredOutputValidationAdvisor não teria contra o que validar).");
+            avisos.add(Idioma.t(
+                    conversor.getClass().getSimpleName() + " não tem JSON Schema: validateSchema() foi ignorado "
+                    + "(o StructuredOutputValidationAdvisor não teria contra o que validar).",
+                    conversor.getClass().getSimpleName() + " has no JSON Schema: validateSchema() was ignored "
+                    + "(the StructuredOutputValidationAdvisor would have nothing to validate against)."));
         }
         if (pedido.nativo() && !temSchema) {
-            avisos.add("Sem JSON Schema, useProviderStructuredOutput() não tem o que mandar ao provedor: "
-                       + "o ChatClient volta a anexar as instruções de formato ao prompt.");
+            avisos.add(Idioma.t(
+                    "Sem JSON Schema, useProviderStructuredOutput() não tem o que mandar ao provedor: "
+                    + "o ChatClient volta a anexar as instruções de formato ao prompt.",
+                    "Without a JSON Schema, useProviderStructuredOutput() has nothing to send to the provider: "
+                    + "the ChatClient goes back to appending the format instructions to the prompt."));
         }
         Consumer<EntityParamSpec> opcoes = spec -> {
             if (pedido.nativo()) spec.useProviderStructuredOutput();
@@ -92,7 +105,7 @@ public class SaidaEstruturadaService {
         ChatClient.CallResponseSpec chamada = ChatClient.builder(gravador).build()
                 .prompt()
                 .options(provedores.opcoes(provedor, 0.0, MAX_TOKENS))
-                .system(SYSTEM)
+                .system(system())
                 .user(pedido.textoDoUsuario())   // sem params: o texto não passa pelo template (pode ter chaves)
                 .call();
 
@@ -112,8 +125,11 @@ public class SaidaEstruturadaService {
 
         List<Tentativa> tentativas = gravador.chamadas().stream().map(SaidaEstruturadaService::tentativa).toList();
         if (tentativas.size() > 1) {
-            avisos.add("O StructuredOutputValidationAdvisor rejeitou " + (tentativas.size() - 1)
-                       + " resposta(s) e pediu de novo, com o erro de validação anexado à mensagem do usuário.");
+            avisos.add(Idioma.t(
+                    "O StructuredOutputValidationAdvisor rejeitou " + (tentativas.size() - 1)
+                    + " resposta(s) e pediu de novo, com o erro de validação anexado à mensagem do usuário.",
+                    "The StructuredOutputValidationAdvisor rejected " + (tentativas.size() - 1)
+                    + " response(s) and asked again, with the validation error appended to the user message."));
         }
         Integer tokensPrompt = somar(gravador.chamadas(), true);
         Integer tokensResposta = somar(gravador.chamadas(), false);
@@ -181,22 +197,29 @@ public class SaidaEstruturadaService {
     /** Para que tipo Java a resposta é convertida, e com qual conversor. */
     public enum Alvo {
         NOTA("NotaCorretagem", "record com records aninhados, enums, LocalDate e BigDecimal",
+                "record with nested records, enums, LocalDate and BigDecimal",
                 () -> new BeanOutputConverter<>(NotaCorretagem.class)),
         OPERACOES("List<Operacao>", "tipo genérico: precisa de ParameterizedTypeReference",
+                "generic type: needs a ParameterizedTypeReference",
                 () -> new BeanOutputConverter<>(new ParameterizedTypeReference<List<Operacao>>() {
                 })),
         MAPA("Map<String, Object>", "sem classe: MapOutputConverter, sem JSON Schema",
+                "no class: MapOutputConverter, no JSON Schema",
                 MapOutputConverter::new),
         LISTA("List<String>", "valores separados por vírgula: ListOutputConverter, sem JSON",
+                "comma-separated values: ListOutputConverter, no JSON",
                 ListOutputConverter::new);
 
         private final String tipo;
-        private final String descricao;
+        private final String descricaoPortugues;
+        private final String descricaoIngles;
         private final Supplier<StructuredOutputConverter<?>> fabrica;
 
-        Alvo(String tipo, String descricao, Supplier<StructuredOutputConverter<?>> fabrica) {
+        Alvo(String tipo, String descricaoPortugues, String descricaoIngles,
+             Supplier<StructuredOutputConverter<?>> fabrica) {
             this.tipo = tipo;
-            this.descricao = descricao;
+            this.descricaoPortugues = descricaoPortugues;
+            this.descricaoIngles = descricaoIngles;
             this.fabrica = fabrica;
         }
 
@@ -204,8 +227,9 @@ public class SaidaEstruturadaService {
             return tipo;
         }
 
+        /** Texto escolhido em tempo de chamada (não na constante do enum). */
         public String descricao() {
-            return descricao;
+            return Idioma.t(descricaoPortugues, descricaoIngles);
         }
 
         /** Um conversor novo: o BeanOutputConverter gera o schema no construtor. */

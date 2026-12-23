@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Semantic cache · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 3 · Data</p>
+    <h1>13 · Semantic cache</h1>
+    <p class="lead"><strong>Semantic Caching</strong>: the <code>SemanticCacheAdvisor</code> stores each answer
+        together with the embedding of the question. When a <em>similar</em> (not identical) question arrives, it returns
+        the stored answer and the model is not even called. Ask a question, then a rephrasing of it, and see the hit, the
+        similarity score and the call that was saved.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-cache">
+                <h3 class="titulo-saida">1. Where the cache lives</h3>
+                <div class="linha-opcoes">
+                    <label class="campo">Cache
+                        <select name="backend" id="backend">
+                            <option value="MEMORIA">In memory (CacheEmMemoria)</option>
+                            <option value="REDIS" th:disabled="${redisProblema != null}"
+                                    th:text="${'Redis (DefaultSemanticCache)' + (redisProblema != null ? ' — ' + redisProblema : '')}">Redis</option>
+                        </select>
+                    </label>
+                    <label class="campo">Embedding provider
+                        <select name="provedorEmb" id="provedorEmb">
+                            <option th:each="p : ${provedores}" th:if="${!p.embeddings().isEmpty()}"
+                                    th:value="${p.id()}"
+                                    th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                                    th:disabled="${!p.disponivel()}"
+                                    th:attr="data-embeddings=${#strings.listJoin(p.embeddings(), ',')}">provider</option>
+                        </select>
+                    </label>
+                    <label class="campo">Embedding model
+                        <select name="modeloEmb" id="modeloEmb"></select>
+                    </label>
+                </div>
+                <p class="dica">Each embedding model has its own cache: vectors from different models are not
+                    comparable. The in-memory cache disappears when the app restarts; the Redis one (<code
+                            th:text="${redisEndereco}">localhost:6379</code>) survives it.</p>
+
+                <h3 class="titulo-saida">2. Ask</h3>
+                <label class="campo">Question
+                    <textarea name="pergunta" rows="2" required th:text="${perguntas.get(0)}"></textarea>
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-pergunta" th:each="q, i : ${perguntas}"
+                            th:attr="data-texto=${q}" th:text="${'Question ' + (i.index + 1)}">Question</button>
+                </div>
+                <p class="dica">Questions 1 and 2 (and 3 and 4) say the same thing in different words: ask 1 and then
+                    2. Question 5 is another subject and should go to the model.</p>
+                <div class="linha-opcoes">
+                    <label class="campo">Similarity threshold (0 to 1)
+                        <input type="number" name="limiar" value="0.85" min="0" max="1" step="0.01">
+                    </label>
+                    <label class="campo">Scope
+                        <input name="escopo" value="cliente-a" list="escopos" autocomplete="off">
+                        <datalist id="escopos"><option value="cliente-a"><option value="cliente-b"></datalist>
+                    </label>
+                    <label class="campo">TTL in seconds (0 = never expires)
+                        <input type="number" name="ttl" value="0" min="0">
+                    </label>
+                </div>
+                <p class="dica">The <strong>scope</strong> decides who may reuse someone else's answer: only requests
+                    from the same scope share the cache. If blank, the advisor ignores the cache (it neither reads nor writes).
+                    In production the scope comes from the authenticated user, never from a field they can edit.</p>
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="submit">Ask</button>
+                    <button type="button" id="btn-limpar" class="secundario">Empty this cache</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-cache: CacheSemanticoService
+SemanticCache cache = DefaultSemanticCache.builder()               // Redis (Stack with vector search)
+        .jedisClient(RedisClient.builder().hostAndPort("localhost", 6379).build())
+        .embeddingModel(embeddingModel)
+        .similarityThreshold(0.85)                                 // 1 = identical
+        .indexName("lab-cache").prefix("lab-cache:")
+        .build();
+// or the Lab's CacheEmMemoria: the same SemanticCache contract, over a SimpleVectorStore
+
+SemanticCacheAdvisor advisor = SemanticCacheAdvisor.builder()
+        .cache(cache)
+        .scopeResolver(req -&gt; (String) req.context().get("escopo"))   // who shares with whom
+        .ttl(Duration.ofHours(1))
+        .build();
+
+ChatResponse r = chatClient.prompt().user(pergunta)
+        .advisors(advisor)
+        .advisors(a -&gt; a.param("escopo", "cliente-a"))
+        .call().chatResponse();                                    // hit: the model is not called</code></pre>
+            <ul>
+                <li>The advisor calls <code>cache.get(pergunta, escopo)</code> before the model and
+                    <code>cache.set(...)</code> after it. It passes the cache a <em>hash</em> of the scope, not the text: that is
+                    what you see in the screen's events.</li>
+                <li>The Lab's <code>CacheObservado</code> wraps the <code>SemanticCache</code> only to record each
+                    lookup and write; the <code>GravadorChatModel</code> counts the trips to the model (0 on a hit).</li>
+                <li>In <code>CacheEmMemoria</code> the scope is a metadata of the document. The text sent to the embedding model
+                    must be just the question: the <code>SimpleVectorStore</code> embeds the document together with its
+                    metadata, and the scope hash, entering the vector, lowered the similarity to the bare question.</li>
+                <li>In Redis, the <code>DefaultSemanticCache</code> stores the document with <code>context_hash</code> and the
+                    answer as metadata, and the store embeds the formatted document; at lookup only the question is
+                    embedded. The Lab's <code>EmbeddingSoDoTexto</code> wraps the embedding model so that both sides vectorize
+                    only the question.</li>
+                <li>The threshold is the setting that matters: too low returns the answer to another question; too high
+                    never hits. Test with the screen's questions and watch the score.</li>
+            </ul>
+            <p>Files: <code>lab-cache/.../CacheSemanticoService.java</code>, <code>CacheEmMemoria.java</code>,
+                <code>CacheObservado.java</code> and <code>lab-app/.../web/CacheSemanticoController.java</code>. For
+                Redis: <code>docker compose up -d redis</code> and <code>lab.cache.redis.habilitado=true</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>Semantic Caching is new in 2.1: in 1.x there was no answer cache based on similarity. The
+                    official implementation is on top of Redis (<code>spring-ai-redis-semantic-cache</code>, with Jedis);
+                    the <code>SemanticCache</code> is an interface, which is why the Lab swaps Redis for an in-memory
+                    version without touching the advisor.</li>
+                <li>The <code>SemanticCacheAdvisor</code> requires a <code>SemanticCacheScopeResolver</code>: without it the
+                    answer of one user could go to another. A security decision that 1.x left
+                    to you.</li>
+                <li>With auto-configuration (<code>spring-ai-autoconfigure-vector-store-redis-semantic-cache</code>) the
+                    advisor comes out as a bean, but only when a <code>SemanticCacheScopeResolver</code> bean exists. The Lab
+                    builds everything by hand so it can change the embedding model on the screen.</li>
+                <li>Do not confuse it with the providers' <em>prompt caching</em> (Anthropic, OpenAI): that one reuses the
+                    prompt prefix inside the provider and still generates a new answer; the semantic cache avoids the
+                    entire call.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /perguntar and /limpar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">error</div>
+        <p th:if="${limpo}" class="metricas">Cache emptied and totals reset.</p>
+
+        <th:block th:if="${resultado}">
+            <h3 class="titulo-saida">
+                <span th:if="${resultado.ignorouOCache()}">Cache ignored (blank scope)</span>
+                <span th:if="${!resultado.ignorouOCache() && resultado.acerto()}">Cache hit: the model was not called</span>
+                <span th:if="${!resultado.ignorouOCache() && !resultado.acerto()}">Cache miss: the model answered and the answer was stored</span>
+            </h3>
+            <p class="metricas">
+                <span th:text="${resultado.resposta().latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${'model calls: ' + resultado.chamadasAoModelo()}">calls</span> ·
+                <span th:if="${resultado.acerto()}"
+                      th:text="${'tokens saved: ' + resultado.tokensEconomizados()}">tokens</span>
+                <span th:unless="${resultado.acerto()}"
+                      th:text="${'tokens: ' + (resultado.resposta().tokensPrompt() ?: '?') + ' + ' + (resultado.resposta().tokensResposta() ?: '?')}">tokens</span> ·
+                <span th:text="${resultado.modeloEmbedding()}">embedding</span>
+            </p>
+            <div class="texto" th:text="${resultado.resposta().texto()}">text</div>
+
+            <h3 class="titulo-saida">What the advisor did in the cache</h3>
+            <p class="dica" th:if="${resultado.eventos().isEmpty()}">Nothing: without a scope the advisor neither reads nor writes the cache.</p>
+            <table class="tabela" th:unless="${resultado.eventos().isEmpty()}">
+                <tr><th>Operation</th><th>Result</th><th>Score</th><th>Stored question that matched</th><th>ms</th></tr>
+                <tr th:each="e : ${resultado.eventos()}">
+                    <td th:text="${e.tipo().name() == 'CONSULTA' ? 'lookup (get)' : 'write (set)'}">op</td>
+                    <td th:text="${e.tipo().name() == 'GRAVACAO' ? 'stored the answer' : (e.acerto() ? 'hit' : 'miss')}">r</td>
+                    <td th:text="${e.score() != null ? #numbers.formatDecimal(e.score(), 1, 3) : '—'}">—</td>
+                    <td th:text="${e.perguntaGuardada() ?: '—'}">—</td>
+                    <td th:text="${e.ms()}">0</td>
+                </tr>
+            </table>
+            <p class="dica" th:if="${resultado.backend().name() == 'REDIS'}">The Redis <code>SemanticCache</code> only
+                returns the answer: the score and the matched question do not appear.</p>
+
+            <h3 class="titulo-saida">Totals for this cache</h3>
+            <p class="metricas">
+                <span th:text="${resultado.totais().perguntas() + ' questions'}">n</span> ·
+                <span th:text="${resultado.totais().acertos() + ' hits'}">n</span> ·
+                <span th:text="${resultado.totais().falhas() + ' misses'}">n</span> ·
+                <span th:text="${'hit rate ' + resultado.totais().taxaDeAcerto()}">rate</span> ·
+                <span th:text="${resultado.totais().chamadasEvitadas() + ' calls avoided'}">n</span> ·
+                <span th:text="${resultado.totais().tokensEconomizados() + ' tokens saved'}">n</span>
+            </p>
+        </th:block>
+
+        <th:block th:if="${entradas != null}">
+            <h3 class="titulo-saida">Questions in the in-memory cache</h3>
+            <p class="dica" th:if="${entradas.isEmpty()}">Empty.</p>
+            <table class="tabela" th:unless="${entradas.isEmpty()}">
+                <tr><th>Question</th><th>Scope (hash)</th><th>Expires</th></tr>
+                <tr th:each="e : ${entradas}">
+                    <td th:text="${e.pergunta()}">question</td>
+                    <td><code th:text="${#strings.abbreviate(e.escopo(), 14)}">hash</code></td>
+                    <td th:text="${e.expiraEm() != null ? e.expiraEm() : 'never'}">never</td>
+                </tr>
+            </table>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-cache');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const provedorEmb = document.getElementById('provedorEmb');
+        const modeloEmb = document.getElementById('modeloEmb');
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        const atualizarModelosEmb = () => {
+            const modelos = (provedorEmb.selectedOptions[0]?.dataset.embeddings || '').split(',').filter(Boolean);
+            modeloEmb.replaceChildren(...modelos.map((m) => Object.assign(document.createElement('option'),
+                {value: m, textContent: m})));
+        };
+        provedorEmb.addEventListener('change', atualizarModelosEmb);
+        atualizarModelosEmb();
+
+        const enviar = (caminho, corpo, texto) => {
+            status.textContent = texto;
+            return fetch(caminho, {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        };
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            enviar('/modulos/cache-semantico/perguntar', corpo, 'waiting…');
+        });
+        document.getElementById('btn-limpar').addEventListener('click', () => {
+            enviar('/modulos/cache-semantico/limpar', new URLSearchParams({
+                backend: form.backend.value, provedorEmb: provedorEmb.value, modeloEmb: modeloEmb.value}), 'emptying…');
+        });
+        document.querySelectorAll('.js-pergunta').forEach((b) =>
+            b.addEventListener('click', () => { form.pergunta.value = b.dataset.texto; }));
+    </script>
+</main>
+</body>
+</html>

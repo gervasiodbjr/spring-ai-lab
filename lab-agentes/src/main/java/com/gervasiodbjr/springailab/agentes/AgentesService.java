@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.agentes;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -67,16 +68,19 @@ public class AgentesService {
 
         public Pedido {
             if (mensagem == null || mensagem.isBlank()) {
-                throw new IllegalArgumentException("Escreva a mensagem do cotista.");
+                throw new IllegalArgumentException(Idioma.t("Escreva a mensagem do cotista.",
+                        "Write the unitholder's message."));
             }
             if (padrao == null) {
-                throw new IllegalArgumentException("Escolha um padrão.");
+                throw new IllegalArgumentException(Idioma.t("Escolha um padrão.", "Choose a pattern."));
             }
             if (maxIteracoes < 1 || maxIteracoes > 5) {
-                throw new IllegalArgumentException("O máximo de iterações fica entre 1 e 5.");
+                throw new IllegalArgumentException(Idioma.t("O máximo de iterações fica entre 1 e 5.",
+                        "The maximum number of iterations must be between 1 and 5."));
             }
             if (notaMinima < 1 || notaMinima > 10) {
-                throw new IllegalArgumentException("A nota mínima fica entre 1 e 10.");
+                throw new IllegalArgumentException(Idioma.t("A nota mínima fica entre 1 e 10.",
+                        "The minimum score must be between 1 and 10."));
             }
         }
     }
@@ -132,75 +136,138 @@ public class AgentesService {
     }
 
     // -------------------------------------------------------------------------------------------------------
-    // Prompts
+    // Prompts (métodos, não constantes: o idioma é resolvido na requisição)
     // -------------------------------------------------------------------------------------------------------
 
-    static final String CONTEXTO = """
-            Você trabalha no atendimento da Lab DTVM, uma administradora de fundos fictícia. \
-            Escreva em português do Brasil. Nunca invente valores, prazos, números de protocolo ou dados do cotista.""";
-
-    static final String SYS_EXTRAIR = CONTEXTO + """
-
-            Tarefa: leia a mensagem do cotista e liste os fatos em tópicos curtos (fundo, valor, datas, o que ele pede, \
-            o que ele sente). Use só o que está escrito. Se a mensagem não traz pedido nem problema, responda apenas NENHUM.""";
-
-    static final String SYS_REDIGIR = CONTEXTO + """
-
-            Tarefa: escreva a resposta ao cotista a partir dos fatos listados. Até 120 palavras, cordial, \
-            com o próximo passo concreto.""";
-
-    static final String SYS_REVISAR = CONTEXTO + """
-
-            Tarefa: revise a resposta abaixo. Remova qualquer promessa de prazo, de resultado ou de rentabilidade, \
-            mantenha o tom cordial e devolva só o texto final, sem comentários.""";
-
-    static final String SYS_ROTEAR = CONTEXTO + """
-
-            Tarefa: classifique a mensagem do cotista em uma categoria: RESGATE (pedido, prazo ou valor de resgate), \
-            COBRANCA (taxas ou cobrança que ele não reconhece), ACESSO (login, token, aplicativo) ou DUVIDA_GERAL.""";
-
-    static String sistemaDaRota(Categoria categoria) {
-        return CONTEXTO + "\n\n" + switch (categoria) {
-            case RESGATE -> "Você é da equipe de Operações de cotistas. Explique que o resgate segue o prazo de cotização "
-                    + "do regulamento do fundo, peça o número do pedido se faltar e diga como acompanhar.";
-            case COBRANCA -> "Você é da equipe do Financeiro. Explique que a cobrança será conferida no extrato, "
-                    + "peça a data e o valor e descreva as taxas que um fundo costuma ter (administração e performance), "
-                    + "sem afirmar qual delas foi cobrada.";
-            case ACESSO -> "Você é do Suporte técnico. Dê os passos de diagnóstico (versão do aplicativo, número "
-                    + "de celular cadastrado, nova solicitação do token) e diga quando abrir um chamado.";
-            case DUVIDA_GERAL -> "Você é do Relacionamento. Responda de forma geral e ofereça direcionar a dúvida "
-                    + "à equipe certa.";
-        } + " Escreva até 120 palavras.";
+    static String contexto() {
+        return Idioma.t("""
+                Você trabalha no atendimento da Lab DTVM, uma administradora de fundos fictícia. \
+                Escreva em português do Brasil. Nunca invente valores, prazos, números de protocolo ou dados do cotista.""", """
+                You work in customer service at Lab DTVM, a fictitious fund administrator. \
+                Write in English. Never invent values, deadlines, protocol numbers or unitholder data.""");
     }
 
-    static final String SYS_RISCO = CONTEXTO + """
+    static String sysExtrair() {
+        return contexto() + Idioma.t("""
 
-            Tarefa: aponte riscos para a Lab DTVM nesta mensagem (ameaça de reclamação na CVM ou ouvidoria, prazo \
-            regulatório, pedido que não pode ser atendido). Tópicos curtos; se não houver risco, diga "sem risco aparente".""";
+                Tarefa: leia a mensagem do cotista e liste os fatos em tópicos curtos (fundo, valor, datas, o que ele pede, \
+                o que ele sente). Use só o que está escrito. Se a mensagem não traz pedido nem problema, responda apenas NENHUM.""", """
 
-    static final String SYS_HUMOR = CONTEXTO + """
+                Task: read the unitholder's message and list the facts in short bullet points (fund, amount, dates, what they ask for, \
+                how they feel). Use only what is written. If the message has no request and no problem, reply only NENHUM.""");
+    }
 
-            Tarefa: descreva em duas linhas o estado emocional do cotista e o quão urgente ele considera o assunto.""";
+    static String sysRedigir() {
+        return contexto() + Idioma.t("""
 
-    static final String SYS_ACAO = CONTEXTO + """
+                Tarefa: escreva a resposta ao cotista a partir dos fatos listados. Até 120 palavras, cordial, \
+                com o próximo passo concreto.""", """
 
-            Tarefa: diga qual é a ação operacional necessária (que área age, o que verificar), em tópicos curtos.""";
+                Task: write the reply to the unitholder based on the listed facts. Up to 120 words, warm, \
+                with the next concrete step.""");
+    }
 
-    static final String SYS_AGREGAR = CONTEXTO + """
+    static String sysRevisar() {
+        return contexto() + Idioma.t("""
 
-            Tarefa: com as três análises independentes abaixo (risco, humor e ação), escreva a resposta final ao \
-            cotista. Até 120 palavras, cordial, com o próximo passo concreto. Não cite as análises.""";
+                Tarefa: revise a resposta abaixo. Remova qualquer promessa de prazo, de resultado ou de rentabilidade, \
+                mantenha o tom cordial e devolva só o texto final, sem comentários.""", """
 
-    static final String SYS_GERAR = CONTEXTO + """
+                Task: review the reply below. Remove any promise of deadline, result or return, \
+                keep a warm tone and return only the final text, with no comments.""");
+    }
 
-            Tarefa: escreva a resposta ao cotista. Até 120 palavras, cordial, com o próximo passo concreto. \
-            Se houver críticas de uma versão anterior, corrija todas elas.""";
+    static String sysRotear() {
+        return contexto() + Idioma.t("""
 
-    static final String SYS_AVALIAR = CONTEXTO + """
+                Tarefa: classifique a mensagem do cotista em uma categoria: RESGATE (pedido, prazo ou valor de resgate), \
+                COBRANCA (taxas ou cobrança que ele não reconhece), ACESSO (login, token, aplicativo) ou DUVIDA_GERAL.""", """
 
-            Tarefa: avalie a resposta ao cotista de 1 a 10 (empatia, precisão sem inventar dados, ausência de \
-            promessa de prazo ou rentabilidade, clareza do próximo passo). Dê a nota e, se ela for menor que 10, \
-            as críticas objetivas, uma por item.""";
+                Task: classify the unitholder's message into one category: RESGATE (redemption request, deadline or amount), \
+                COBRANCA (fees or charges they do not recognize), ACESSO (login, token, app) or DUVIDA_GERAL (general question).
+                Reply with the category token exactly as written above.""");
+    }
+
+    static String sistemaDaRota(Categoria categoria) {
+        return contexto() + "\n\n" + switch (categoria) {
+            case RESGATE -> Idioma.t("Você é da equipe de Operações de cotistas. Explique que o resgate segue o prazo de cotização "
+                    + "do regulamento do fundo, peça o número do pedido se faltar e diga como acompanhar.",
+                    "You are on the unitholder Operations team. Explain that the redemption follows the fund's unit-pricing deadline "
+                    + "in the fund rules, ask for the request number if it is missing and say how to track it.");
+            case COBRANCA -> Idioma.t("Você é da equipe do Financeiro. Explique que a cobrança será conferida no extrato, "
+                    + "peça a data e o valor e descreva as taxas que um fundo costuma ter (administração e performance), "
+                    + "sem afirmar qual delas foi cobrada.",
+                    "You are on the Finance team. Explain that the charge will be checked against the statement, "
+                    + "ask for the date and the amount and describe the fees a fund usually has (administration and performance), "
+                    + "without stating which one was charged.");
+            case ACESSO -> Idioma.t("Você é do Suporte técnico. Dê os passos de diagnóstico (versão do aplicativo, número "
+                    + "de celular cadastrado, nova solicitação do token) e diga quando abrir um chamado.",
+                    "You are on the Technical Support team. Give the diagnostic steps (app version, registered mobile "
+                    + "number, a new token request) and say when to open a ticket.");
+            case DUVIDA_GERAL -> Idioma.t("Você é do Relacionamento. Responda de forma geral e ofereça direcionar a dúvida "
+                    + "à equipe certa.",
+                    "You are on the Relationship team. Answer in general terms and offer to route the question "
+                    + "to the right team.");
+        } + Idioma.t(" Escreva até 120 palavras.", " Write up to 120 words.");
+    }
+
+    static String sysRisco() {
+        return contexto() + Idioma.t("""
+
+                Tarefa: aponte riscos para a Lab DTVM nesta mensagem (ameaça de reclamação na CVM ou ouvidoria, prazo \
+                regulatório, pedido que não pode ser atendido). Tópicos curtos; se não houver risco, diga "sem risco aparente".""", """
+
+                Task: point out risks for Lab DTVM in this message (threat of a complaint to the CVM or ombudsman, regulatory \
+                deadline, request that cannot be met). Short bullet points; if there is no risk, say "no apparent risk".""");
+    }
+
+    static String sysHumor() {
+        return contexto() + Idioma.t("""
+
+                Tarefa: descreva em duas linhas o estado emocional do cotista e o quão urgente ele considera o assunto.""", """
+
+                Task: describe in two lines the unitholder's emotional state and how urgent they consider the matter.""");
+    }
+
+    static String sysAcao() {
+        return contexto() + Idioma.t("""
+
+                Tarefa: diga qual é a ação operacional necessária (que área age, o que verificar), em tópicos curtos.""", """
+
+                Task: say which operational action is needed (which team acts, what to check), in short bullet points.""");
+    }
+
+    static String sysAgregar() {
+        return contexto() + Idioma.t("""
+
+                Tarefa: com as três análises independentes abaixo (risco, humor e ação), escreva a resposta final ao \
+                cotista. Até 120 palavras, cordial, com o próximo passo concreto. Não cite as análises.""", """
+
+                Task: using the three independent analyses below (risk, mood and action), write the final reply to the \
+                unitholder. Up to 120 words, warm, with the next concrete step. Do not quote the analyses.""");
+    }
+
+    static String sysGerar() {
+        return contexto() + Idioma.t("""
+
+                Tarefa: escreva a resposta ao cotista. Até 120 palavras, cordial, com o próximo passo concreto. \
+                Se houver críticas de uma versão anterior, corrija todas elas.""", """
+
+                Task: write the reply to the unitholder. Up to 120 words, warm, with the next concrete step. \
+                If there are critiques of a previous version, fix all of them.""");
+    }
+
+    static String sysAvaliar() {
+        return contexto() + Idioma.t("""
+
+                Tarefa: avalie a resposta ao cotista de 1 a 10 (empatia, precisão sem inventar dados, ausência de \
+                promessa de prazo ou rentabilidade, clareza do próximo passo). Dê a nota e, se ela for menor que 10, \
+                as críticas objetivas, uma por item.""", """
+
+                Task: evaluate the reply to the unitholder from 1 to 10 (empathy, accuracy without inventing data, no promise \
+                of deadline or return, clarity of the next step). Give the score (field nota) and, if it is lower than 10, \
+                the objective critiques (field criticas), one per item.""");
+    }
 
     // -------------------------------------------------------------------------------------------------------
     // Os fluxos
@@ -219,38 +286,59 @@ public class AgentesService {
 
         /** Extrai fatos, redige e revisa. Entre o 1º e o 2º passo há uma porta: sem pedido, a cadeia para. */
         String chain(String mensagem) {
-            Passo fatos = texto(1, "Extrair os fatos", "extrator", SYS_EXTRAIR, mensagem);
+            Passo fatos = texto(1, Idioma.t("Extrair os fatos", "Extract the facts"),
+                    Idioma.t("extrator", "extractor"), sysExtrair(), mensagem);
             if (fatos.saida().strip().toUpperCase().startsWith("NENHUM")) {
-                notas.add("Porta da cadeia: a mensagem não traz pedido nem problema, então o código parou aqui, sem "
-                        + "chamar o redator.");
-                return "Obrigado pelo contato! Se precisar de algo, é só escrever.";
+                notas.add(Idioma.t("Porta da cadeia: a mensagem não traz pedido nem problema, então o código parou aqui, sem "
+                        + "chamar o redator.",
+                        "Chain gate: the message has no request or problem, so the code stopped here without "
+                        + "calling the writer."));
+                return Idioma.t("Obrigado pelo contato! Se precisar de algo, é só escrever.",
+                        "Thank you for contacting us! If you need anything, just write back.");
             }
-            Passo rascunho = texto(2, "Redigir a resposta", "redator", SYS_REDIGIR,
-                    "Mensagem original:\n" + mensagem + "\n\nFatos:\n" + fatos.saida());
-            return texto(3, "Revisar tom e promessas", "revisor", SYS_REVISAR, rascunho.saida()).saida();
+            Passo rascunho = texto(2, Idioma.t("Redigir a resposta", "Write the reply"),
+                    Idioma.t("redator", "writer"), sysRedigir(),
+                    Idioma.t("Mensagem original:\n", "Original message:\n") + mensagem
+                            + Idioma.t("\n\nFatos:\n", "\n\nFacts:\n") + fatos.saida());
+            return texto(3, Idioma.t("Revisar tom e promessas", "Review tone and promises"),
+                    Idioma.t("revisor", "reviewer"), sysRevisar(), rascunho.saida()).saida();
         }
 
         /** Um classificador devolve a categoria como enum; o {@code switch} do código escolhe o prompt. */
         String roteamento(String mensagem) {
-            Rota rota = estruturado(1, "Classificar a mensagem", "roteador", SYS_ROTEAR, mensagem, Rota.class);
+            Rota rota = estruturado(1, Idioma.t("Classificar a mensagem", "Classify the message"),
+                    Idioma.t("roteador", "router"), sysRotear(), mensagem, Rota.class);
             Categoria categoria = rota.categoria() == null ? Categoria.DUVIDA_GERAL : rota.categoria();
             if (rota.categoria() == null) {
-                notas.add("O roteador não devolveu categoria: o código usou DUVIDA_GERAL como rota padrão.");
+                notas.add(Idioma.t("O roteador não devolveu categoria: o código usou DUVIDA_GERAL como rota padrão.",
+                        "The router returned no category: the code used DUVIDA_GERAL as the default route."));
             }
-            notas.add("Rota escolhida pelo código: " + categoria + ".");
-            return texto(2, "Responder como " + categoria.name().toLowerCase(), "especialista " + categoria,
+            notas.add(Idioma.t("Rota escolhida pelo código: ", "Route chosen by the code: ") + categoria + ".");
+            return texto(2, Idioma.t("Responder como ", "Answer as ") + categoria.name().toLowerCase(),
+                    Idioma.t("especialista ", "specialist ") + categoria,
                     sistemaDaRota(categoria), mensagem).saida();
         }
 
         /** Três análises independentes ao mesmo tempo (sectioning) e um agregador. */
         String paralelizacao(String mensagem) {
+            // Idioma é por thread: os textos são resolvidos aqui, antes de entregar o trabalho às threads virtuais.
+            String sysRisco = sysRisco();
+            String sysHumor = sysHumor();
+            String sysAcao = sysAcao();
+            String sysAgregar = sysAgregar();
+            String nomeRisco = Idioma.t("Analisar o risco", "Assess the risk");
+            String nomeHumor = Idioma.t("Ler o humor", "Read the mood");
+            String nomeAcao = Idioma.t("Definir a ação", "Define the action");
+            String papelRisco = Idioma.t("analista de risco", "risk analyst");
+            String papelHumor = Idioma.t("analista de tom", "tone analyst");
+            String papelAcao = Idioma.t("analista operacional", "operations analyst");
             try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
                 CompletableFuture<Passo> risco = CompletableFuture.supplyAsync(
-                        () -> texto(1, "Analisar o risco", "analista de risco", SYS_RISCO, mensagem, false), executor);
+                        () -> texto(1, nomeRisco, papelRisco, sysRisco, mensagem, false), executor);
                 CompletableFuture<Passo> humor = CompletableFuture.supplyAsync(
-                        () -> texto(1, "Ler o humor", "analista de tom", SYS_HUMOR, mensagem, false), executor);
+                        () -> texto(1, nomeHumor, papelHumor, sysHumor, mensagem, false), executor);
                 CompletableFuture<Passo> acao = CompletableFuture.supplyAsync(
-                        () -> texto(1, "Definir a ação", "analista operacional", SYS_ACAO, mensagem, false), executor);
+                        () -> texto(1, nomeAcao, papelAcao, sysAcao, mensagem, false), executor);
                 List<Passo> analises = new ArrayList<>();
                 for (CompletableFuture<Passo> futuro : List.of(risco, humor, acao)) {
                     try {
@@ -260,11 +348,16 @@ public class AgentesService {
                     }
                 }
                 passos.addAll(analises);
-                notas.add("As três análises rodaram ao mesmo tempo (threads virtuais): o tempo de parede é o da mais "
-                        + "lenta, não a soma.");
-                return texto(2, "Juntar as análises", "agregador", SYS_AGREGAR,
-                        "Mensagem original:\n" + mensagem + "\n\nRisco:\n" + analises.get(0).saida()
-                                + "\n\nHumor:\n" + analises.get(1).saida() + "\n\nAção:\n" + analises.get(2).saida())
+                notas.add(Idioma.t("As três análises rodaram ao mesmo tempo (threads virtuais): o tempo de parede é o da mais "
+                        + "lenta, não a soma.",
+                        "The three analyses ran at the same time (virtual threads): the wall time is that of the slowest, "
+                        + "not the sum."));
+                return texto(2, Idioma.t("Juntar as análises", "Combine the analyses"),
+                        Idioma.t("agregador", "aggregator"), sysAgregar,
+                        Idioma.t("Mensagem original:\n", "Original message:\n") + mensagem
+                                + Idioma.t("\n\nRisco:\n", "\n\nRisk:\n") + analises.get(0).saida()
+                                + Idioma.t("\n\nHumor:\n", "\n\nMood:\n") + analises.get(1).saida()
+                                + Idioma.t("\n\nAção:\n", "\n\nAction:\n") + analises.get(2).saida())
                         .saida();
             }
         }
@@ -275,27 +368,37 @@ public class AgentesService {
             List<String> criticas = List.of();
             int etapa = 1;
             for (int i = 1; i <= maxIteracoes; i++) {
-                String entrada = "Mensagem do cotista:\n" + mensagem;
+                String entrada = Idioma.t("Mensagem do cotista:\n", "Unitholder message:\n") + mensagem;
                 if (resposta != null) {
-                    entrada += "\n\nVersão anterior:\n" + resposta + "\n\nCríticas a corrigir:\n- "
+                    entrada += Idioma.t("\n\nVersão anterior:\n", "\n\nPrevious version:\n") + resposta
+                            + Idioma.t("\n\nCríticas a corrigir:\n- ", "\n\nCritiques to fix:\n- ")
                             + String.join("\n- ", criticas);
                 }
-                resposta = texto(etapa++, "Gerar, versão " + i, "gerador", SYS_GERAR, entrada).saida();
-                Avaliacao avaliacao = estruturado(etapa++, "Avaliar a versão " + i, "avaliador", SYS_AVALIAR,
-                        "Mensagem do cotista:\n" + mensagem + "\n\nResposta:\n" + resposta, Avaliacao.class);
+                resposta = texto(etapa++, Idioma.t("Gerar, versão ", "Generate, version ") + i,
+                        Idioma.t("gerador", "generator"), sysGerar(), entrada).saida();
+                Avaliacao avaliacao = estruturado(etapa++, Idioma.t("Avaliar a versão ", "Evaluate version ") + i,
+                        Idioma.t("avaliador", "evaluator"), sysAvaliar(),
+                        Idioma.t("Mensagem do cotista:\n", "Unitholder message:\n") + mensagem
+                                + Idioma.t("\n\nResposta:\n", "\n\nReply:\n") + resposta, Avaliacao.class);
                 criticas = avaliacao.criticas() == null ? List.of() : avaliacao.criticas();
                 if (avaliacao.nota() >= notaMinima) {
-                    notas.add("Versão " + i + " aprovada: nota " + avaliacao.nota() + " ≥ " + notaMinima
-                            + " (o código compara a nota com o limiar).");
+                    notas.add(Idioma.t("Versão ", "Version ") + i + Idioma.t(" aprovada: nota ", " approved: score ")
+                            + avaliacao.nota() + " ≥ " + notaMinima
+                            + Idioma.t(" (o código compara a nota com o limiar).",
+                                    " (the code compares the score with the threshold)."));
                     return resposta;
                 }
-                notas.add("Versão " + i + " reprovada: nota " + avaliacao.nota() + " < " + notaMinima + ".");
+                notas.add(Idioma.t("Versão ", "Version ") + i + Idioma.t(" reprovada: nota ", " rejected: score ")
+                        + avaliacao.nota() + " < " + notaMinima + ".");
                 if (criticas.isEmpty()) {
-                    criticas = List.of("Melhore a resposta: a nota foi " + avaliacao.nota() + ".");
+                    criticas = List.of(Idioma.t("Melhore a resposta: a nota foi ", "Improve the reply: the score was ")
+                            + avaliacao.nota() + ".");
                 }
             }
-            notas.add("O limite de " + maxIteracoes + " iterações acabou sem a nota mínima: o código devolve a última "
-                    + "versão. Todo laço precisa de um teto.");
+            notas.add(Idioma.t("O limite de " + maxIteracoes + " iterações acabou sem a nota mínima: o código devolve a última "
+                    + "versão. Todo laço precisa de um teto.",
+                    "The limit of " + maxIteracoes + " iterations ended without the minimum score: the code returns the last "
+                    + "version. Every loop needs a ceiling."));
             return resposta;
         }
 

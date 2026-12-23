@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Ingestion (ETL) · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 3 · Data</p>
+    <h1>11 · Ingestion (ETL)</h1>
+    <p class="lead">The Spring AI <strong>ETL</strong> turns files into pieces ready for a vector store:
+        a <code>DocumentReader</code> reads the file and returns <code>Document</code>s (text and metadata), and a
+        <code>DocumentTransformer</code>, here the <code>TokenTextSplitter</code>, cuts each one into <em>chunks</em> of
+        up to N tokens. Send a PDF, DOCX, HTML or text, or use the fictitious regulation, and see the result of each
+        step. No model is called: the step of writing to the vector store belongs to module 12.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-ingestao" enctype="multipart/form-data">
+                <div class="linha-opcoes">
+                    <label class="campo">File
+                        <input type="file" name="arquivo" accept=".pdf,.docx,.doc,.odt,.rtf,.html,.htm,.txt,.md,.csv">
+                    </label>
+                    <label class="campo">or example (Regulation of Lab Renda Fixa DI FIF)
+                        <select name="exemplo">
+                            <option value="pdf">PDF (3 pages)</option>
+                            <option value="docx">DOCX</option>
+                            <option value="html">HTML</option>
+                            <option value="txt">Text</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="linha-opcoes">
+                    <label class="campo">Tokens per chunk
+                        <input type="number" name="tamanhoChunk" value="60" min="10" max="2000">
+                    </label>
+                    <label class="campo">Overlap (tokens)
+                        <input type="number" name="sobreposicao" value="0" min="0">
+                    </label>
+                    <label class="campo">PDF: pages per Document
+                        <input type="number" name="paginasPorDoc" value="1" min="1">
+                    </label>
+                    <label class="campo">HTML: CSS selector
+                        <input name="seletorHtml" value="body">
+                    </label>
+                    <label class="marcar">
+                        <input type="checkbox" name="agruparPorElemento" value="true">
+                        HTML: one Document per element of the selector
+                    </label>
+                </div>
+                <div class="botoes">
+                    <button type="submit">Ingest</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-ingestao: IngestaoService — Extract, Transform
+DocumentReader leitor = switch (formato) {
+    case PDF  -&gt; new PagePdfDocumentReader(recurso, PdfDocumentReaderConfig.builder()
+                        .withPagesPerDocument(1).build());      // one Document per page
+    case HTML -&gt; new JsoupDocumentReader(recurso, JsoupDocumentReaderConfig.builder()
+                        .selector("section").groupByElement(true).build());
+    case TIKA -&gt; new TikaDocumentReader(recurso);               // DOCX, ODT, RTF, PPTX...
+    case TEXTO -&gt; new TextReader(recurso);
+};
+List&lt;Document&gt; documentos = leitor.get();                      // Extract
+
+TokenTextSplitter divisor = TokenTextSplitter.builder()
+        .withChunkSize(60).withChunkOverlap(10).build();
+List&lt;Document&gt; chunks = divisor.apply(documentos);             // Transform
+// vectorStore.add(chunks);                                      // Load: module 12</code></pre>
+            <ul>
+                <li>Each reader is a separate artifact: <code>spring-ai-pdf-document-reader</code> (PDFBox),
+                    <code>spring-ai-tika-document-reader</code>, <code>spring-ai-jsoup-document-reader</code>;
+                    <code>TextReader</code> and <code>TokenTextSplitter</code> come in <code>spring-ai-commons</code>.</li>
+                <li>The reader's metadata (page, file, HTML page title) is copied to each chunk:
+                    module 12 uses it to filter and cite the source.</li>
+                <li>Chunk size is measured in tokens (cl100k encoding). Small chunks give precise searches and
+                    little context; large ones, the opposite. The overlap repeats the end of one chunk at the start of the
+                    next, so that a cut sentence does not lose its meaning.</li>
+                <li>The example PDF is generated with PDFBox and the DOCX is assembled by hand (a zip with three XMLs):
+                    <code>DocumentosSinteticos</code>.</li>
+            </ul>
+            <p>Files: <code>lab-ingestao/.../IngestaoService.java</code>, <code>DocumentosSinteticos.java</code>
+                and <code>lab-app/.../web/IngestaoController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>The ETL model (<code>DocumentReader</code>, <code>DocumentTransformer</code>,
+                    <code>DocumentWriter</code>) is the same as in 1.x; the <code>VectorStore</code> is a
+                    <code>DocumentWriter</code>.</li>
+                <li>The <code>TokenTextSplitter</code> gained a <code>builder()</code> with
+                    <code>withChunkOverlap</code>; the long constructors remain, but the builder is the readable path.</li>
+                <li>The <code>TikaDocumentReader</code> reader follows Tika 4: more formats and separate parser modules, but the same
+                    usage.</li>
+                <li>PDF: the text comes out as PDFBox positions it, with irregular spacing. It is worth cleaning it up (or using
+                    <code>ExtractedTextFormatter</code>) before cutting, otherwise the chunks waste tokens for nothing.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /enviar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">error</div>
+        <th:block th:if="${resultado}">
+            <p class="metricas">
+                <span th:text="${resultado.arquivo()}">file</span> ·
+                <span th:text="${resultado.leitor()}">reader</span> ·
+                <span th:text="${resultado.bytes() + ' bytes'}">0 bytes</span> ·
+                <span th:text="${resultado.documentos().size() + ' document(s)'}">1</span> ·
+                <span th:text="${resultado.chunks().size() + ' chunk(s)'}">1</span> ·
+                <span th:text="${'average of ' + #numbers.formatDecimal(resultado.mediaTokens(), 1, 1) + ' tokens'}">average</span>
+            </p>
+
+            <h3 class="titulo-saida">1. Extract: documents read</h3>
+            <details class="rodada" th:each="d : ${resultado.documentos()}">
+                <summary th:text="${'Document ' + d.numero() + ' · ' + d.tokens() + ' tokens · ' + d.caracteres() + ' characters'}">
+                    Document 1</summary>
+                <div class="texto bloco" th:text="${d.previa()}">preview</div>
+                <table class="tabela">
+                    <tr th:each="m : ${d.metadados()}"><th th:text="${m.key}">key</th><td th:text="${m.value}">value</td></tr>
+                </table>
+            </details>
+
+            <h3 class="titulo-saida">2. Transform: chunks</h3>
+            <div class="chunk" th:each="c : ${resultado.chunks()}">
+                <p class="chunk-cabecalho">
+                    <strong th:text="${'Chunk ' + c.numero()}">Chunk 1</strong>
+                    <span class="selo selo-neutro" th:text="${'from Document ' + c.origem()}">from Document 1</span>
+                    <span class="metricas" th:text="${c.tokens() + ' tokens · ' + c.caracteres() + ' characters'}">0</span>
+                </p>
+                <div class="texto bloco" th:text="${c.texto()}">text</div>
+                <details>
+                    <summary>metadata</summary>
+                    <table class="tabela">
+                        <tr th:each="m : ${c.metadados()}"><th th:text="${m.key}">key</th><td th:text="${m.value}">value</td></tr>
+                    </table>
+                </details>
+            </div>
+        </th:block>
+    </th:block>
+
+    <script>
+        const form = document.getElementById('form-ingestao');
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            status.textContent = 'reading and splitting…';
+            fetch('/modulos/ingestao/enviar', {method: 'POST', body: new FormData(form)})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+    </script>
+</main>
+</body>
+</html>

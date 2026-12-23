@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.provedores;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.audio.transcription.TranscriptionModel;
 import org.springframework.ai.audio.tts.TextToSpeechModel;
 import org.springframework.ai.chat.client.ChatClient;
@@ -79,14 +80,17 @@ public class ProvedoresIA {
     public ChatModel chatModel(String idProvedor, String modelo) {
         LabAiProperties.Provedor provedor = propriedades.provedores().get(idProvedor);
         if (provedor == null) {
-            throw new IllegalArgumentException("Provedor não configurado em lab.ai.provedores: " + idProvedor);
+            throw new IllegalArgumentException(Idioma.t("Provedor não configurado em lab.ai.provedores: ",
+                    "Provider not configured in lab.ai.provedores: ") + idProvedor);
         }
         if (!provedor.disponivel()) {
-            throw new IllegalStateException("Provedor " + idProvedor + " indisponível: " + motivo(provedor));
+            throw new IllegalStateException(Idioma.t("Provedor ", "Provider ") + idProvedor
+                    + Idioma.t(" indisponível: ", " unavailable: ") + motivo(provedor));
         }
         String modeloEfetivo = StringUtils.hasText(modelo) ? modelo.strip() : provedor.modeloPadrao();
         if (!StringUtils.hasText(modeloEfetivo)) {
-            throw new IllegalStateException("Provedor " + idProvedor + " sem modelos em lab.ai.provedores."
+            throw new IllegalStateException(Idioma.t("Provedor ", "Provider ") + idProvedor
+                    + Idioma.t(" sem modelos em lab.ai.provedores.", " has no models in lab.ai.provedores.")
                     + idProvedor + ".modelos");
         }
         return cache.computeIfAbsent(idProvedor + "|" + modeloEfetivo,
@@ -147,10 +151,12 @@ public class ProvedoresIA {
     public org.springframework.ai.moderation.ModerationModel moderationModel(String idProvedor, String modelo) {
         LabAiProperties.Provedor provedor = propriedades.provedores().get(idProvedor);
         if (provedor == null) {
-            throw new IllegalArgumentException("Provedor não configurado em lab.ai.provedores: " + idProvedor);
+            throw new IllegalArgumentException(Idioma.t("Provedor não configurado em lab.ai.provedores: ",
+                    "Provider not configured in lab.ai.provedores: ") + idProvedor);
         }
         if (!provedor.disponivel()) {
-            throw new IllegalStateException("Provedor " + idProvedor + " indisponível: " + motivo(provedor));
+            throw new IllegalStateException(Idioma.t("Provedor ", "Provider ") + idProvedor
+                    + Idioma.t(" indisponível: ", " unavailable: ") + motivo(provedor));
         }
         return cacheModeracao.computeIfAbsent(idProvedor + "|" + (modelo == null ? "" : modelo.strip()),
                 chave -> fabricaMidia.moderacao(provedor, modelo));
@@ -192,15 +198,20 @@ public class ProvedoresIA {
     public String modeloDecisaoEfetivo(String idProvedor, String modelo) {
         LabAiProperties.Provedor provedor = propriedades.provedores().get(idProvedor);
         if (provedor == null) {
-            throw new IllegalArgumentException("Provedor não configurado em lab.ai.provedores: " + idProvedor);
+            throw new IllegalArgumentException(Idioma.t("Provedor não configurado em lab.ai.provedores: ",
+                    "Provider not configured in lab.ai.provedores: ") + idProvedor);
         }
         if (provedor.decisao().isEmpty()) {
-            throw new IllegalArgumentException("O provedor " + idProvedor + " não tem modelos de decisão: "
-                    + "lab.ai.provedores." + idProvedor + ".decisao está vazio (só a OpenAI e o Ollama têm "
-                    + "DecisionModel no Lab).");
+            throw new IllegalArgumentException(Idioma.t("O provedor ", "The provider ") + idProvedor
+                    + Idioma.t(" não tem modelos de decisão: ", " has no decision models: ")
+                    + "lab.ai.provedores." + idProvedor
+                    + Idioma.t(".decisao está vazio (só a OpenAI e o Ollama têm ",
+                            ".decisao is empty (only OpenAI and Ollama have ")
+                    + Idioma.t("DecisionModel no Lab).", "a DecisionModel in the Lab)."));
         }
         if (!provedor.disponivel()) {
-            throw new IllegalStateException("Provedor " + idProvedor + " indisponível: " + motivo(provedor));
+            throw new IllegalStateException(Idioma.t("Provedor ", "Provider ") + idProvedor
+                    + Idioma.t(" indisponível: ", " unavailable: ") + motivo(provedor));
         }
         return StringUtils.hasText(modelo) ? modelo.strip() : provedor.decisao().getFirst();
     }
@@ -209,15 +220,20 @@ public class ProvedoresIA {
     public String modeloEmbeddingEfetivo(String idProvedor, String modelo) {
         LabAiProperties.Provedor provedor = propriedades.provedores().get(idProvedor);
         if (provedor == null) {
-            throw new IllegalArgumentException("Provedor não configurado em lab.ai.provedores: " + idProvedor);
+            throw new IllegalArgumentException(Idioma.t("Provedor não configurado em lab.ai.provedores: ",
+                    "Provider not configured in lab.ai.provedores: ") + idProvedor);
         }
         if (provedor.embeddings().isEmpty()) {
-            throw new IllegalArgumentException("O provedor " + idProvedor + " não tem modelos de embedding: "
-                    + "lab.ai.provedores." + idProvedor + ".embeddings está vazio (a Anthropic, por exemplo, não "
-                    + "tem EmbeddingModel no Spring AI).");
+            throw new IllegalArgumentException(Idioma.t("O provedor ", "The provider ") + idProvedor
+                    + Idioma.t(" não tem modelos de embedding: ", " has no embedding models: ")
+                    + "lab.ai.provedores." + idProvedor
+                    + Idioma.t(".embeddings está vazio (a Anthropic, por exemplo, não ",
+                            ".embeddings is empty (Anthropic, for example, has no ")
+                    + Idioma.t("tem EmbeddingModel no Spring AI).", "EmbeddingModel in Spring AI)."));
         }
         if (!provedor.disponivel()) {
-            throw new IllegalStateException("Provedor " + idProvedor + " indisponível: " + motivo(provedor));
+            throw new IllegalStateException(Idioma.t("Provedor ", "Provider ") + idProvedor
+                    + Idioma.t(" indisponível: ", " unavailable: ") + motivo(provedor));
         }
         return StringUtils.hasText(modelo) ? modelo.strip() : provedor.embeddings().getFirst();
     }
@@ -230,8 +246,9 @@ public class ProvedoresIA {
         }
         List<String> modelos = provedor.midia().modelos(capacidade);
         if (modelos.isEmpty()) {
-            throw new IllegalArgumentException("Informe o modelo: lab.ai.provedores." + idProvedor + ".midia."
-                    + capacidade.chaveYaml() + " está vazio.");
+            throw new IllegalArgumentException(Idioma.t("Informe o modelo: lab.ai.provedores.",
+                    "Enter the model: lab.ai.provedores.") + idProvedor + ".midia."
+                    + capacidade.chaveYaml() + Idioma.t(" está vazio.", " is empty."));
         }
         return modelos.getFirst();
     }
@@ -239,15 +256,21 @@ public class ProvedoresIA {
     private LabAiProperties.Provedor provedorMidia(CapacidadeMidia capacidade, String idProvedor) {
         LabAiProperties.Provedor provedor = propriedades.provedores().get(idProvedor);
         if (provedor == null) {
-            throw new IllegalArgumentException("Provedor não configurado em lab.ai.provedores: " + idProvedor);
+            throw new IllegalArgumentException(Idioma.t("Provedor não configurado em lab.ai.provedores: ",
+                    "Provider not configured in lab.ai.provedores: ") + idProvedor);
         }
         if (!provedor.tipo().temMidia()) {
-            throw new IllegalArgumentException("O Spring AI 2.1 não tem " + capacidade.interfaceSpringAi()
-                    + " para " + provedor.tipo() + ": no Lab, imagem, fala e transcrição vêm dos tipos openai "
-                    + "(a OpenAI ou uma API compatível) e gemini.");
+            throw new IllegalArgumentException(Idioma.t("O Spring AI 2.1 não tem ", "Spring AI 2.1 has no ")
+                    + capacidade.interfaceSpringAi()
+                    + Idioma.t(" para ", " for ") + provedor.tipo()
+                    + Idioma.t(": no Lab, imagem, fala e transcrição vêm dos tipos openai ",
+                            ": in the Lab, image, speech and transcription come from the openai "
+                            + "and gemini types ")
+                    + Idioma.t("(a OpenAI ou uma API compatível) e gemini.", "(OpenAI or a compatible API) and gemini."));
         }
         if (!provedor.disponivel()) {
-            throw new IllegalStateException("Provedor " + idProvedor + " indisponível: " + motivo(provedor));
+            throw new IllegalStateException(Idioma.t("Provedor ", "Provider ") + idProvedor
+                    + Idioma.t(" indisponível: ", " unavailable: ") + motivo(provedor));
         }
         return provedor;
     }
@@ -267,11 +290,13 @@ public class ProvedoresIA {
         LabAiProperties.Provedor padrao = propriedades.provedores().get(propriedades.padrao());
         if (padrao == null) {
             throw new IllegalStateException("lab.ai.padrao=" + propriedades.padrao()
-                    + " não está em lab.ai.provedores " + propriedades.provedores().keySet());
+                    + Idioma.t(" não está em lab.ai.provedores ", " is not in lab.ai.provedores ")
+                    + propriedades.provedores().keySet());
         }
         if (!padrao.disponivel()) {
-            throw new IllegalStateException("O provedor padrão lab.ai.padrao=" + propriedades.padrao()
-                    + " está indisponível: " + motivo(padrao));
+            throw new IllegalStateException(Idioma.t("O provedor padrão lab.ai.padrao=",
+                    "The default provider lab.ai.padrao=") + propriedades.padrao()
+                    + Idioma.t(" está indisponível: ", " is unavailable: ") + motivo(padrao));
         }
     }
 
@@ -292,8 +317,8 @@ public class ProvedoresIA {
 
     private static String motivo(LabAiProperties.Provedor provedor) {
         if (Boolean.FALSE.equals(provedor.habilitado())) {
-            return "desabilitado no yaml";
+            return Idioma.t("desabilitado no yaml", "disabled in the yaml");
         }
-        return provedor.disponivel() ? null : "sem api-key";
+        return provedor.disponivel() ? null : Idioma.t("sem api-key", "no api-key");
     }
 }

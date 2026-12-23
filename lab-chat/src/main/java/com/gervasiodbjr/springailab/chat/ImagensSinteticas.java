@@ -1,5 +1,7 @@
 package com.gervasiodbjr.springailab.chat;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
+
 import javax.imageio.ImageIO;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -28,13 +30,22 @@ public final class ImagensSinteticas {
     private static final String[] MESES = {"jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out",
             "nov", "dez"};
 
-    /** Uma imagem de exemplo: id (vai na URL), nome do arquivo e descrição para a tela. */
-    public record Amostra(String id, String arquivo, String descricao) {
+    /**
+     * Uma imagem de exemplo: id (vai na URL), nome do arquivo e descrição para a tela nos dois idiomas.
+     * {@link #descricao()} escolhe o texto na hora da chamada, não numa constante.
+     */
+    public record Amostra(String id, String arquivo, String descricaoPortugues, String descricaoIngles) {
+
+        public String descricao() {
+            return Idioma.t(descricaoPortugues, descricaoIngles);
+        }
     }
 
     private static final List<Amostra> AMOSTRAS = List.of(
-            new Amostra("comprovante", "comprovante-ted.png", "Comprovante de TED de um resgate"),
-            new Amostra("grafico", "grafico-cota.png", "Gráfico da cota do Lab Multimercado em 2026"));
+            new Amostra("comprovante", "comprovante-ted.png", "Comprovante de TED de um resgate",
+                    "Transfer receipt (TED) for a redemption"),
+            new Amostra("grafico", "grafico-cota.png", "Gráfico da cota do Lab Multimercado em 2026",
+                    "Unit price chart of Lab Multimercado in 2026"));
 
     private static final Map<String, Supplier<BufferedImage>> DESENHOS = Map.of(
             "comprovante", ImagensSinteticas::comprovante,

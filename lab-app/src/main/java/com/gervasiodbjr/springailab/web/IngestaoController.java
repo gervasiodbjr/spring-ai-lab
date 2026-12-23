@@ -4,6 +4,7 @@ import com.gervasiodbjr.springailab.core.catalogo.ModuloLab;
 import com.gervasiodbjr.springailab.ingestao.DocumentosSinteticos;
 import com.gervasiodbjr.springailab.ingestao.IngestaoService;
 import com.gervasiodbjr.springailab.ingestao.IngestaoService.Opcoes;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,7 +61,8 @@ class IngestaoController {
             case "docx" -> service.ingerir("regulamento.docx", DocumentosSinteticos.docx(), opcoes);
             case "html" -> service.ingerir("regulamento.html", DocumentosSinteticos.html(), opcoes);
             case "txt" -> service.ingerir("regulamento.txt", DocumentosSinteticos.txt(), opcoes);
-            default -> throw new IllegalArgumentException("Escolha um arquivo ou um dos exemplos.");
+            default -> throw new IllegalArgumentException(Idioma.t("Escolha um arquivo ou um dos exemplos.",
+                    "Choose a file or one of the examples."));
         };
     }
 }

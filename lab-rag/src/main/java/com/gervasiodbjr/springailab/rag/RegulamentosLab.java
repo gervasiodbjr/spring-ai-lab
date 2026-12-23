@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.rag;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.document.Document;
 
 import java.util.ArrayList;
@@ -97,10 +98,14 @@ public final class RegulamentosLab {
     /** Perguntas de exemplo, uma por situação que a tela quer mostrar. */
     public static List<String> perguntas() {
         return List.of(
-                "Em quanto tempo recebo o dinheiro de um resgate no fundo de ações?",
-                "Qual fundo cobra taxa de performance e quanto?",
-                "Posso aplicar em crédito privado no fundo DI?",
-                "Quais são os riscos do fundo multimercado?");
+                Idioma.t("Em quanto tempo recebo o dinheiro de um resgate no fundo de ações?",
+                        "How long does it take to receive the money from a redemption in the equity fund?"),
+                Idioma.t("Qual fundo cobra taxa de performance e quanto?",
+                        "Which fund charges a performance fee, and how much?"),
+                Idioma.t("Posso aplicar em crédito privado no fundo DI?",
+                        "Can I invest in private credit in the DI fund?"),
+                Idioma.t("Quais são os riscos do fundo multimercado?",
+                        "What are the risks of the multimarket fund?"));
     }
 
     public static List<String> filtros() {

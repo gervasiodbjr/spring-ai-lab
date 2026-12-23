@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Prompts and templates · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 1 · Fundamentals</p>
+    <h1>3 · Prompts and templates</h1>
+    <p class="lead"><strong>Prompt Templates</strong>: texts with variables that the <code>PromptTemplate</code>
+        (StringTemplate engine) fills in before going to the model. Edit the <em>system</em> and <em>user</em>
+        templates, fill in the variables and see the messages assembled before spending a call.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <!-- Ready-made examples: the JS copies these values into the form. -->
+            <div hidden class="js-exemplo" th:each="e : ${exemplos}"
+                 th:attr="data-id=${e.id()},data-delimitador=${e.delimitador().name()}">
+                <textarea class="js-system" th:text="${e.system()}"></textarea>
+                <textarea class="js-user" th:text="${e.user()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+                <input th:each="v : ${e.variaveis()}" th:name="${v.nome()}" th:value="${v.valor()}">
+            </div>
+
+            <form id="form-prompts">
+                <div class="linha-opcoes">
+                    <label class="campo">Example
+                        <select id="exemplo">
+                            <option th:each="e : ${exemplos}" th:value="${e.id()}" th:text="${e.titulo()}">exemplo</option>
+                        </select>
+                    </label>
+                    <label class="campo">Variable delimiter
+                        <select name="delimitador" id="delimitador">
+                            <option th:each="d : ${delimitadores}" th:value="${d.name()}"
+                                    th:text="${d.exemplo()}">{variable}</option>
+                        </select>
+                    </label>
+                    <label class="marcar">
+                        <input type="checkbox" name="tudoNoUser" value="true">
+                        Everything in the user message (no system message)
+                    </label>
+                </div>
+                <p class="dica js-explicacao-atual"></p>
+
+                <div class="editor">
+                    <div>
+                        <label class="campo">System template
+                            <textarea name="system" rows="4"></textarea>
+                        </label>
+                        <label class="campo">User template
+                            <textarea name="user" rows="5" required></textarea>
+                        </label>
+                    </div>
+                    <div>
+                        <p class="campo">Variables found in the templates</p>
+                        <div id="variaveis" class="variaveis"></div>
+                        <p class="dica">An empty field is not sent: the template fails with
+                            <code>ValidationMode.THROW</code>.</p>
+                    </div>
+                </div>
+
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="button" id="btn-renderizar" class="secundario">Render (without calling the model)</button>
+                    <button type="submit">Send to the model</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-chat: PromptsService — the same renderer on both paths
+TemplateRenderer renderer = StTemplateRenderer.builder()
+        .startDelimiterToken('&lt;').endDelimiterToken('&gt;')   // default: { }
+        .validationMode(ValidationMode.THROW)                   // variable without value = exception
+        .build();
+
+// 1) Only render, without calling the model
+Message system = SystemPromptTemplate.builder().template(systemTpl).renderer(renderer).build()
+        .createMessage(variaveis);                              // SystemMessage
+Message user = PromptTemplate.builder().template(userTpl).renderer(renderer).build()
+        .createMessage(variaveis);                              // UserMessage
+
+// 2) Render and call, with the ChatClient fluent API
+ChatResponse resposta = chatClient.prompt()
+        .templateRenderer(renderer)
+        .system(s -&gt; s.text(systemTpl).params(variaveis))
+        .user(u -&gt; u.text(userTpl).params(variaveis))
+        .call().chatResponse();</code></pre>
+            <ul>
+                <li>The <code>user</code> of the "System versus user" example is sent as a <code>UserMessage</code>
+                    and the rule as a <code>SystemMessage</code>: each provider sends the system in its own field
+                    (<code>role: system</code> in OpenAI, <code>system</code> in Anthropic,
+                    <code>systemInstruction</code> in Gemini).</li>
+                <li>Templates can also come from a file: <code>.user(u -&gt; u.text(resource).params(...))</code>
+                    with a <code>Resource</code> such as <code>classpath:/prompts/resumo.st</code>.</li>
+                <li>Test: <code>PromptsServiceTest</code> checks the rendered text, the error for a missing variable,
+                    the error for JSON with <code>{ }</code>, and the JSON sent to a fake server.</li>
+            </ul>
+            <p>Files: <code>lab-chat/.../PromptsService.java</code>, <code>lab-chat/.../ExemplosPrompt.java</code>
+                and <code>lab-app/.../web/PromptsController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>Rendering lives in the <code>TemplateRenderer</code> interface (default <code>StTemplateRenderer</code>)
+                    since 1.0, and it stays that way in 2.1.1. Those coming from old 1.x milestones configured
+                    StringTemplate directly on the <code>PromptTemplate</code>.</li>
+                <li>In 2.1.1, the public constructors of <code>PromptTemplate</code> accept only the text or a
+                    <code>Resource</code>. The old <code>new PromptTemplate(texto, mapa)</code> is no longer public:
+                    use <code>PromptTemplate.builder().template(..).variables(..).renderer(..)</code>, or
+                    <code>mutate()</code> to copy a template and change it.</li>
+                <li><code>ValidationMode</code> (<code>THROW</code>, <code>WARN</code>, <code>NONE</code>) decides what
+                    happens with a missing variable. The default of <code>StTemplateRenderer</code> is <code>THROW</code>.</li>
+                <li>The <code>ChatClient</code> receives the renderer in <code>.templateRenderer(...)</code>, and the same
+                    renderer applies to both system and user.</li>
+                <li>The delimiters <code>&lt; &gt;</code> work with templates that contain JSON. With <code>{ }</code>, the
+                    braces of the JSON must be escaped.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /renderizar and /enviar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${renderizacao}">
+            <h3 class="titulo-saida">Assembled messages</h3>
+            <div class="mensagem" th:each="m : ${renderizacao.mensagens()}"
+                 th:classappend="${m.papel() == 'SYSTEM'} ? 'papel-system' : 'papel-user'">
+                <span class="papel" th:text="${m.papel()}">USER</span>
+                <div class="texto" th:text="${m.texto()}">texto</div>
+            </div>
+        </th:block>
+        <th:block th:if="${resposta}">
+            <h3 class="titulo-saida">Response</h3>
+            <p class="metricas">
+                <span th:text="${resposta.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${'tokens: ' + (resposta.tokensPrompt() ?: '?') + ' + '
+                        + (resposta.tokensResposta() ?: '?')}">tokens</span> ·
+                <span th:text="${resposta.modelo() ?: ''}">modelo</span>
+                <th:block th:if="${resposta.motivoFim()}"> ·
+                    <span th:text="${'finish: ' + resposta.motivoFim()}">finish: STOP</span></th:block>
+            </p>
+            <ul class="avisos" th:if="${resposta.cortadaPorLimite()}">
+                <li>Response cut off by the token limit.</li>
+            </ul>
+            <div class="texto" th:text="${resposta.texto()}">texto</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-prompts');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const caixaVariaveis = document.getElementById('variaveis');
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+        const valores = {};          // what has already been typed in each variable, so it is not lost when editing
+
+        // Same rule as StringTemplate for simple names: {nome} or <nome>.
+        const padrao = () => form.delimitador.value === 'ANGULARES'
+            ? /<([A-Za-z_][A-Za-z0-9_]*)>/g : /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
+        const atualizarVariaveis = () => {
+            caixaVariaveis.querySelectorAll('input').forEach((i) => { valores[i.dataset.nome] = i.value; });
+            const nomes = [...new Set([...(form.system.value + '\n' + form.user.value).matchAll(padrao())]
+                .map((m) => m[1]))];
+            caixaVariaveis.replaceChildren(...nomes.map((nome) => {
+                const rotulo = document.createElement('label');
+                rotulo.textContent = nome;
+                const campo = document.createElement('input');
+                campo.name = 'var.' + nome;
+                campo.dataset.nome = nome;
+                campo.value = valores[nome] ?? '';
+                rotulo.appendChild(campo);
+                return rotulo;
+            }));
+            if (!nomes.length) caixaVariaveis.textContent = 'none';
+        };
+
+        const carregarExemplo = (id) => {
+            const e = document.querySelector(`.js-exemplo[data-id="${id}"]`);
+            form.system.value = e.querySelector('.js-system').value;
+            form.user.value = e.querySelector('.js-user').value;
+            form.delimitador.value = e.dataset.delimitador;
+            form.tudoNoUser.checked = false;
+            document.querySelector('.js-explicacao-atual').textContent = e.querySelector('.js-explicacao').textContent;
+            caixaVariaveis.replaceChildren();
+            Object.keys(valores).forEach((k) => delete valores[k]);
+            e.querySelectorAll('input').forEach((i) => { valores[i.name] = i.value; });
+            atualizarVariaveis();
+            resultado.textContent = '—';
+        };
+
+        const enviar = (caminho) => {
+            if (!form.reportValidity()) return;
+            if (caminho.endsWith('enviar') && !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            status.textContent = caminho.endsWith('enviar') ? 'waiting for the model…' : 'rendering…';
+            fetch(caminho, {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        };
+
+        document.getElementById('exemplo').addEventListener('change', (ev) => carregarExemplo(ev.target.value));
+        form.system.addEventListener('input', atualizarVariaveis);
+        form.user.addEventListener('input', atualizarVariaveis);
+        form.delimitador.addEventListener('change', atualizarVariaveis);
+        document.getElementById('btn-renderizar').addEventListener('click', () => enviar('/modulos/prompts/renderizar'));
+        form.addEventListener('submit', (ev) => { ev.preventDefault(); enviar('/modulos/prompts/enviar'); });
+
+        carregarExemplo(document.getElementById('exemplo').value);
+    </script>
+</main>
+</body>
+</html>

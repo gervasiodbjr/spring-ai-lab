@@ -77,7 +77,7 @@ class AdvisorsServiceTest {
         assertThat(execucao.passagens()).extracting(Passagem::nome).containsExactly("regras-lab", "rodape-lab");
         Passagem regras = execucao.passagens().get(0);
         assertThat(regras.alterouRequest()).isTrue();
-        assertThat(regras.saida().texto()).contains(AdvisorsLab.RegrasLab.REGRAS);
+        assertThat(regras.saida().texto()).contains(AdvisorsLab.RegrasLab.regras());
         assertThat(regras.alterouResposta()).isFalse();
 
         Passagem rodape = execucao.passagens().get(1);
@@ -87,7 +87,7 @@ class AdvisorsServiceTest {
         assertThat(rodape.respostaDevolvida().texto()).endsWith("dados fictícios, não é recomendação de investimento.");
 
         // o prompt que chegou ao modelo já tem as regras, e a resposta final tem o rodapé
-        assertThat(execucao.promptAoModelo().get(0).texto()).contains(AdvisorsLab.RegrasLab.REGRAS);
+        assertThat(execucao.promptAoModelo().get(0).texto()).contains(AdvisorsLab.RegrasLab.regras());
         assertThat(execucao.resposta().texto()).contains("Resposta do modelo.", "dados fictícios");
     }
 
@@ -100,7 +100,7 @@ class AdvisorsServiceTest {
         assertThat(execucao.chamouModelo()).isFalse();
         assertThat(execucao.passagens()).extracting(Passagem::nome).containsExactly("SafeGuardAdvisor");
         assertThat(execucao.passagens().get(0).interrompeu()).isTrue();
-        assertThat(execucao.resposta().texto()).isEqualTo(AdvisorsService.MENSAGEM_BLOQUEIO);
+        assertThat(execucao.resposta().texto()).isEqualTo(AdvisorsService.mensagemBloqueio());
     }
 
     @Test
@@ -110,7 +110,7 @@ class AdvisorsServiceTest {
                 List.of(new Escolha("rodape-lab", 5), new Escolha("regras-lab", 20)));
 
         assertThat(execucao.passagens()).extracting(Passagem::nome).containsExactly("rodape-lab", "regras-lab");
-        assertThat(execucao.passagens().get(0).saida().texto()).doesNotContain(AdvisorsLab.RegrasLab.REGRAS);
-        assertThat(execucao.passagens().get(1).saida().texto()).contains(AdvisorsLab.RegrasLab.REGRAS);
+        assertThat(execucao.passagens().get(0).saida().texto()).doesNotContain(AdvisorsLab.RegrasLab.regras());
+        assertThat(execucao.passagens().get(1).saida().texto()).contains(AdvisorsLab.RegrasLab.regras());
     }
 }

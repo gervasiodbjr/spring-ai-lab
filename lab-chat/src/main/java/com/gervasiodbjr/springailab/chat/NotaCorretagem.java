@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.chat;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -73,19 +74,24 @@ public record NotaCorretagem(
             if (op == null) continue;
             BigDecimal esperado = op.preco() == null ? null
                     : op.preco().multiply(BigDecimal.valueOf(op.quantidade())).setScale(2, RoundingMode.HALF_UP);
-            conferencias.add(comparar(op.ticker() + ": quantidade × preço", esperado, op.valor()));
+            conferencias.add(comparar(op.ticker() + Idioma.t(": quantidade × preço", ": quantity × price"),
+                    esperado, op.valor()));
         }
         if (resumo == null) {
-            conferencias.add(new Conferencia("Resumo financeiro", "presente", "ausente", false));
+            conferencias.add(new Conferencia(Idioma.t("Resumo financeiro", "Financial summary"),
+                    Idioma.t("presente", "present"), Idioma.t("ausente", "missing"), false));
             return conferencias;
         }
-        conferencias.add(comparar("Soma das vendas", somar(lista, TipoOperacao.VENDA), resumo.vendasVista()));
-        conferencias.add(comparar("Soma das compras", somar(lista, TipoOperacao.COMPRA), resumo.comprasVista()));
+        conferencias.add(comparar(Idioma.t("Soma das vendas", "Sum of sales"),
+                somar(lista, TipoOperacao.VENDA), resumo.vendasVista()));
+        conferencias.add(comparar(Idioma.t("Soma das compras", "Sum of purchases"),
+                somar(lista, TipoOperacao.COMPRA), resumo.comprasVista()));
 
         BigDecimal liquido = liquidoCalculado();
         BigDecimal extraido = resumo.valorLiquido() == null || resumo.sinalLiquido() == null ? null
                 : resumo.sinalLiquido() == Sinal.DEBITO ? resumo.valorLiquido().negate() : resumo.valorLiquido();
-        conferencias.add(comparar("Líquido = vendas − compras − taxas − IRRF (negativo = débito)", liquido, extraido));
+        conferencias.add(comparar(Idioma.t("Líquido = vendas − compras − taxas − IRRF (negativo = débito)",
+                "Net = sales − purchases − fees − IRRF (negative = debit)"), liquido, extraido));
         return conferencias;
     }
 

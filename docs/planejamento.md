@@ -1,3 +1,5 @@
+[Português](planejamento.md) | [English](planejamento.en.md)
+
 A branch `main` do spring-ai está na versão **2.1.1-SNAPSHOT** e pede **Spring Boot 4.2.x** (o `pom.xml` usa o Boot 4.2.0). Por ser snapshot, essa versão não está no Maven Central normal. Você tem duas formas de usar: baixar do repositório de snapshots ou compilar o código você mesmo.
 
 

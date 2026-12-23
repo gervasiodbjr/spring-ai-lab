@@ -18,7 +18,7 @@ function ligarSeletorModelo(raiz) {
     const atualizarModelos = () => {
         const modelos = (selectProvedor.selectedOptions[0]?.dataset.modelos || '').split(',').filter(Boolean);
         const opcao = (valor, texto) => Object.assign(document.createElement('option'), {value: valor, textContent: texto});
-        selectModelo.replaceChildren(...modelos.map((m) => opcao(m, m)), opcao(OUTRO, 'Outro modelo…'));
+        selectModelo.replaceChildren(...modelos.map((m) => opcao(m, m)), opcao(OUTRO, inputOutro.dataset.outro || 'Outro modelo…'));
         inputOutro.value = '';
         sincronizar();
     };

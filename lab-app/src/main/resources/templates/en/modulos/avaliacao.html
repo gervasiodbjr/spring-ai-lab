@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Evaluation · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 5 · Production</p>
+    <h1>22 · Evaluation</h1>
+    <p class="lead">Testing AI is not <code>assertEquals</code>: the answer changes with every call. Spring AI brings
+        <em>evaluators</em> that use a model as judge. The <strong>RelevancyEvaluator</strong> asks whether the answer
+        makes sense for the question and the context; the <strong>FactCheckingEvaluator</strong> asks whether the context
+        <em>supports</em> what the answer claimed, and it is the one that catches <strong>hallucination</strong>. Here, a
+        battery of questions goes through the RAG of module 12 and each answer is judged.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <h3 class="titulo-saida">1. Battery over the RAG</h3>
+            <div id="form-bateria">
+                <p class="dica">Model that <strong>answers</strong> (the RAG of module 12):</p>
+                <div id="sel-chat"><div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div></div>
+
+                <div class="linha-opcoes">
+                    <label class="campo">Embedding provider
+                        <select id="provedorEmb">
+                            <option th:each="p : ${provedores}" th:if="${!p.embeddings().isEmpty()}"
+                                    th:value="${p.id()}"
+                                    th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                                    th:disabled="${!p.disponivel()}"
+                                    th:attr="data-embeddings=${#strings.listJoin(p.embeddings(), ',')}">provider</option>
+                        </select>
+                    </label>
+                    <label class="campo">Embedding model
+                        <select id="modeloEmb"></select>
+                    </label>
+                    <label class="campo">Chunks per question (topK)
+                        <input type="number" id="topK" value="3" min="1" max="10">
+                    </label>
+                </div>
+                <p class="dica">The module 12 index is created on the spot, if it does not exist yet for this embedding model.</p>
+
+                <p class="dica">Model that <strong>judges</strong> (use a different one from the answering model, if you can):</p>
+                <div id="sel-juiz"><div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div></div>
+
+                <fieldset class="campo">
+                    <legend>Battery questions</legend>
+                    <label th:each="c : ${bateria}" style="display:block">
+                        <input type="checkbox" class="js-caso" th:value="${c.id()}" checked>
+                        <span th:text="${c.pergunta()}">question</span>
+                        <span class="selo selo-neutro" th:text="${c.categoria()}">category</span>
+                    </label>
+                </fieldset>
+                <div class="botoes">
+                    <button type="button" id="rodar">Run the battery</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </div>
+            <div id="resultado-bateria" class="saida">—</div>
+
+            <h3 class="titulo-saida">2. Evaluate any answer</h3>
+            <p class="dica">Paste a question, an answer and the context it should have come from. No RAG or embeddings:
+                only the judge works. Example: replace 0.30% with 5% in the answer and see the faithfulness fail.</p>
+            <form id="form-manual">
+                <label class="campo">Question
+                    <input name="pergunta" value="What is the management fee of Lab Renda Fixa DI?">
+                </label>
+                <label class="campo">Answer to evaluate
+                    <textarea name="resposta" rows="2">The management fee is 5% per year.</textarea>
+                </label>
+                <label class="campo">Context
+                    <textarea name="contexto" rows="3">The management fee is 0.30% per year on net assets, accrued daily. There is no performance fee, entry fee or exit fee.</textarea>
+                </label>
+                <div class="botoes">
+                    <button type="submit">Evaluate</button>
+                    <span class="metricas js-status-manual"></span>
+                </div>
+                <p class="dica">Uses the judge model chosen above.</p>
+            </form>
+            <div id="resultado-manual" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-avaliacao: AvaliacaoService
+Evaluator relevancia = new RelevancyEvaluator(chatClientBuilderDoJuiz);
+Evaluator fatos = FactCheckingEvaluator.builder(chatClientBuilderDoJuiz).build();
+
+// the request joins the question, the retrieved context and the answer to judge
+EvaluationRequest pedido = new EvaluationRequest(pergunta, documentosDoContexto, resposta);
+
+EvaluationResponse r = relevancia.evaluate(pedido);   // r.isPass(), r.getScore() (1 or 0), r.getFeedback()
+EvaluationResponse f = fatos.evaluate(pedido);        // false = the answer claims what the context does not say
+
+// in a real test (JUnit): the assertion is about the battery's pass rate, not about a text
+assertThat(taxaDeAprovacao(bateria)).isGreaterThanOrEqualTo(0.8);</code></pre>
+            <ul>
+                <li>The judge is a model: it also makes mistakes and has bias (it tends to approve what sounds fluent, and
+                    a model evaluating itself favors itself). Use a different model and spot-check
+                    the verdicts that matter.</li>
+                <li>Both evaluators answer only <em>yes or no</em>: the score is 1 or 0. For a graded score (1 to 10),
+                    write your own <code>Evaluator</code>, like the evaluator of module 18.</li>
+                <li>The questions <em>outside the corpus</em> exist to catch hallucination: the right answer is to say it does
+                    not know. If the model invents an answer, faithfulness fails.</li>
+                <li>AI evaluation is measured as a <strong>rate</strong>, over time: keep the battery result for every change of
+                    prompt, model or chunking and compare.</li>
+                <li><strong>Testcontainers tests:</strong> the battery would run in CI with pgvector started by
+                    <code>@Testcontainers</code> + <code>@ServiceConnection</code>, and Ollama through a
+                    small-model container. This Lab does not depend on Docker in the tests: they use a fake HTTP
+                    server, and pgvector is left for whoever swaps the <code>SimpleVectorStore</code> for the
+                    <code>PgVectorStore</code>.</li>
+            </ul>
+            <p>Files: <code>lab-avaliacao/.../AvaliacaoService.java</code> and
+                <code>lab-app/.../web/AvaliacaoController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>The evaluators (<code>Evaluator</code>, <code>EvaluationRequest</code>, <code>RelevancyEvaluator</code>
+                    and <code>FactCheckingEvaluator</code>) already existed in 1.x; the package
+                    <code>org.springframework.ai.chat.evaluation</code> is still the same. The
+                    <code>FactCheckingEvaluator</code> gained a <code>builder</code>, and the <code>forBespokeMinicheck</code> uses the
+                    prompt of the Bespoke-MiniCheck model, trained only for that.</li>
+                <li>The <code>RelevancyEvaluator</code> takes a <code>ChatClient.Builder</code> (and not a
+                    <code>ChatClient</code>), which allows changing the judge's provider per evaluation.</li>
+                <li>With the observability of module 21, each judge call also becomes a trace: you can see how much the
+                    evaluation costs in tokens.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /bateria -->
+    <th:block th:fragment="bateria">
+        <div th:if="${erro}" class="erro" th:text="${erro}">error</div>
+        <th:block th:if="${relatorio}">
+            <p class="metricas">
+                <span th:text="${'approved ' + relatorio.aprovados() + ' of ' + relatorio.resultados().size()}">0</span> ·
+                <span th:text="${'relevant ' + relatorio.relevantes() + '/' + relatorio.avaliados()}">0</span> ·
+                <span th:text="${'faithful to the context ' + relatorio.fieis() + '/' + relatorio.avaliados()}">0</span> ·
+                <span th:if="${relatorio.erros() > 0}" th:text="${relatorio.erros() + ' with error'}">0</span>
+                <span th:text="${'judge: ' + relatorio.juiz()}">judge</span>
+            </p>
+            <div class="chunk" th:each="r : ${relatorio.resultados()}">
+                <p class="chunk-cabecalho">
+                    <span class="selo selo-neutro" th:text="${r.caso().categoria()}">category</span>
+                    <strong th:text="${r.caso().pergunta()}">question</strong>
+                    <span class="metricas" th:text="${r.ms() + ' ms'}">0 ms</span>
+                </p>
+                <div class="erro" th:if="${r.erro() != null}" th:text="${r.erro()}">error</div>
+                <th:block th:if="${r.erro() == null}">
+                    <p>
+                        <span class="selo" th:classappend="${r.relevancia().aprovado() ? '' : 'selo-parou'}"
+                              th:text="${'relevance: ' + (r.relevancia().aprovado() ? 'yes' : 'no')}">relevance</span>
+                        <span class="selo" th:classappend="${r.fidelidade().aprovado() ? '' : 'selo-parou'}"
+                              th:text="${'faithfulness: ' + (r.fidelidade().aprovado() ? 'yes' : 'no')}">faithfulness</span>
+                        <span class="dica" th:if="${!r.caso().esperado().isEmpty()}"
+                              th:text="${'expected: ' + r.caso().esperado()}">expected</span>
+                    </p>
+                    <p class="dica">Answer</p>
+                    <p style="white-space:pre-wrap" th:text="${r.resposta()}">answer</p>
+                    <details>
+                        <summary th:text="${'Retrieved context (' + r.contexto().size() + ' chunks)'}">context</summary>
+                        <pre class="texto-evento" style="white-space:pre-wrap" th:each="c : ${r.contexto()}" th:text="${c}">chunk</pre>
+                    </details>
+                </th:block>
+            </div>
+        </th:block>
+    </th:block>
+
+    <!-- Fragment returned by /manual -->
+    <th:block th:fragment="manual">
+        <div th:if="${erro}" class="erro" th:text="${erro}">error</div>
+        <th:block th:if="${resultado}">
+            <p>
+                <span class="selo" th:classappend="${resultado.relevancia().aprovado() ? '' : 'selo-parou'}"
+                      th:text="${'relevance: ' + (resultado.relevancia().aprovado() ? 'yes' : 'no')}">relevance</span>
+                <span class="selo" th:classappend="${resultado.fidelidade().aprovado() ? '' : 'selo-parou'}"
+                      th:text="${'faithfulness: ' + (resultado.fidelidade().aprovado() ? 'yes' : 'no')}">faithfulness</span>
+                <span class="metricas" th:text="${resultado.ms() + ' ms'}">0 ms</span>
+            </p>
+            <div class="erro" th:if="${resultado.erro() != null}" th:text="${resultado.erro()}">error</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const raizChat = document.getElementById('sel-chat');
+        const raizJuiz = document.getElementById('sel-juiz');
+        const seletorChat = ligarSeletorModelo(raizChat.querySelector('.seletor-modelo'));
+        const seletorJuiz = ligarSeletorModelo(raizJuiz.querySelector('.seletor-modelo'));
+
+        const provedorEmb = document.getElementById('provedorEmb');
+        const modeloEmb = document.getElementById('modeloEmb');
+        const atualizarModelosEmb = () => {
+            const modelos = (provedorEmb.selectedOptions[0]?.dataset.embeddings || '').split(',').filter(Boolean);
+            modeloEmb.replaceChildren(...modelos.map((m) => Object.assign(document.createElement('option'),
+                {value: m, textContent: m})));
+        };
+        provedorEmb.addEventListener('change', atualizarModelosEmb);
+        atualizarModelosEmb();
+
+        const enviar = (destino, caminho, corpo, aviso, texto) => {
+            aviso.textContent = texto;
+            return fetch(caminho, {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { destino.innerHTML = html; })
+                .catch((erro) => { destino.textContent = String(erro); })
+                .finally(() => { aviso.textContent = ''; });
+        };
+
+        document.getElementById('rodar').addEventListener('click', () => {
+            if (!seletorChat.valido() || !seletorJuiz.valido()) return;
+            const corpo = new URLSearchParams({
+                provedor: seletorChat.provedor(), modelo: seletorChat.modelo(),
+                provedorEmb: provedorEmb.value, modeloEmb: modeloEmb.value,
+                provedorJuiz: seletorJuiz.provedor(), modeloJuiz: seletorJuiz.modelo(),
+                topK: document.getElementById('topK').value,
+            });
+            document.querySelectorAll('.js-caso:checked').forEach((c) => corpo.append('casos', c.value));
+            enviar(document.getElementById('resultado-bateria'), '/modulos/avaliacao/bateria', corpo,
+                document.querySelector('#form-bateria .js-status'), 'running the battery (several calls)…');
+        });
+
+        const formManual = document.getElementById('form-manual');
+        formManual.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!seletorJuiz.valido()) return;
+            const corpo = new URLSearchParams(new FormData(formManual));
+            corpo.set('provedorJuiz', seletorJuiz.provedor());
+            corpo.set('modeloJuiz', seletorJuiz.modelo());
+            enviar(document.getElementById('resultado-manual'), '/modulos/avaliacao/manual', corpo,
+                formManual.querySelector('.js-status-manual'), 'judging…');
+        });
+    </script>
+</main>
+</body>
+</html>

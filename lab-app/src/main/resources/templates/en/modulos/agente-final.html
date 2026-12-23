@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Fund administrator agent · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 6 · Final project</p>
+    <h1>23 · Fund administrator agent</h1>
+    <p class="lead">The final project brings together what the modules showed separately, into a single service:
+        <strong>Session API</strong> (the conversation continues between messages), <strong>RAG</strong> (the fund rules come
+        from the regulations), <strong>MCP</strong> (the queries go through an MCP server, the Lab's own) and a
+        <strong>tool with confirmation</strong> (the order only goes out after you approve it). Each step appears on the
+        timeline.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <form id="form-agente">
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+
+                <div class="linha-opcoes">
+                    <label><input type="checkbox" id="usarRag" checked> RAG over the regulations</label>
+                    <label class="campo">Embedding
+                        <select id="provedorEmb">
+                            <option th:each="p : ${provedores}" th:if="${!p.embeddings().isEmpty()}"
+                                    th:value="${p.id()}"
+                                    th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                                    th:disabled="${!p.disponivel()}"
+                                    th:attr="data-embeddings=${#strings.listJoin(p.embeddings(), ',')}">provider</option>
+                        </select>
+                    </label>
+                    <label class="campo">Embedding model
+                        <select id="modeloEmb"></select>
+                    </label>
+                    <label><input type="checkbox" id="usarMcp" checked> Queries through MCP (<code>lab-local</code>)</label>
+                </div>
+
+                <label class="campo">Message
+                    <textarea name="mensagem" rows="3" required th:text="${exemplos.get(0)}"></textarea>
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-exemplo" th:each="e, i : ${exemplos}"
+                            th:attr="data-texto=${e}" th:text="${'Example ' + (i.index + 1)}">Example</button>
+                </div>
+                <div class="botoes">
+                    <button type="submit">Send</button>
+                    <button type="button" class="secundario" id="nova">New conversation</button>
+                    <span class="metricas js-sessao">no session</span>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+            <p class="dica">Suggested script: example 1 (RAG), 2 (MCP), 3 (pause and approval) and 4 (the session
+                remembers which fund "that one" was). The session is visible in module 9.</p>
+            <div id="resultado" class="saida">—</div>
+
+            <h3 class="titulo-saida">Order book</h3>
+            <div class="botoes"><button type="button" class="secundario" id="btn-limpar">Clear orders</button></div>
+            <div id="ordens">
+                <th:block th:fragment="ordens">
+                    <p class="dica" th:if="${ordens.isEmpty()}">No orders issued.</p>
+                    <table class="tabela" th:if="${!ordens.isEmpty()}">
+                        <tr><th>No.</th><th>Client</th><th>Fund</th><th>Type</th><th>Amount (R$)</th><th>Status</th></tr>
+                        <tr th:each="o : ${ordens}">
+                            <td th:text="${o.numero()}">ORD-0001</td>
+                            <td th:text="${o.codigoCliente()}">C001</td>
+                            <td th:text="${o.fundo()}">fund</td>
+                            <td th:text="${o.tipo()}">APLICACAO</td>
+                            <td th:text="${#numbers.formatDecimal(o.valor(), 1, 'POINT', 2, 'COMMA')}">0,00</td>
+                            <td th:text="${o.status()}">REGISTRADA</td>
+                        </tr>
+                    </table>
+                </th:block>
+            </div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-agente: AgenteService.enviar — one turn
+List&lt;Message&gt; historico = sessoes.getActiveMessages(sessaoId);              // Session API (9)
+List&lt;Trecho&gt; trechos = rag.buscar(provEmb, modEmb, new Consulta(msg, 3, 0, null)).trechos();   // RAG (12)
+
+List&lt;Message&gt; conversa = new ArrayList&lt;&gt;();
+conversa.add(new SystemMessage(system() + trechos));
+conversa.addAll(historico);
+conversa.add(new UserMessage(msg));
+
+List&lt;ToolCallback&gt; consultas = mcp.ferramentas("lab-local", Set.of());          // MCP (19/20)
+List&lt;ToolCallback&gt; ordens = List.of(ToolCallbacks.from(new OrdensLab(livro)));    // emitirOrdem: requiresConfirmation (8)
+ToolCallingManager gerente = ToolCallingManager.builder()
+        .toolCallConfirmationPolicy(ToolCallConfirmationPolicy.fromToolMetadata()).build();
+
+ChatResponse resposta = provedores.chatClientBuilder(provedor, modelo)               // with observability (21)
+        .defaultToolCallbacks(todas)
+        .defaultAdvisors(ToolCallingAdvisor.builder().toolCallingManager(gerente).build())
+        .build().prompt().messages(conversa).call().chatResponse();
+
+if (ToolCallDecisions.isAwaitingDecision(resposta)) { /* stores the pending item and returns the pause to the user */ }
+else { sessoes.appendMessage(sessaoId, new UserMessage(msg));                        // closes the turn
+       sessoes.appendMessage(sessaoId, new AssistantMessage(resposta.getResult().getOutput().getText())); }</code></pre>
+            <ul>
+                <li><strong>Who does what:</strong> the facts that change (share price, position) come through tool/MCP; the
+                    rules that change slowly (regulations) come from RAG; what the user said stays in the session; what has
+                    an effect on the world goes through a person. Mixing these roles is the cause of most bad agents.</li>
+                <li>The session stores only the question and the final answer of each turn. The tool calls of a turn and the
+                    RAG text do not go in: RAG is redone with every message, and today's query should not be treated
+                    as truth tomorrow.</li>
+                <li>Confirmation protects the <em>action</em>, not the conversation: the model may get the fund or the amount
+                    wrong, and it is the approval screen that shows the exact arguments before any order exists.</li>
+                <li>If MCP is down, the agent falls back to the same local tools and warns. If RAG is down, it goes on without
+                    the regulations and also warns: degrading with a warning is better than failing the service.</li>
+                <li>Missing for production: approver authentication, persisted pending items, a cost limit per session and
+                    input and output guardrails (module 16).</li>
+            </ul>
+            <p>Files: <code>lab-agente/.../AgenteService.java</code> and
+                <code>lab-app/.../web/AgenteController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>In place of the 1.x <code>ChatMemory</code>, the conversation lives in a <strong>Session</strong>: an event log
+                    with compaction, which here the agent reads with <code>getActiveMessages</code> and writes with
+                    <code>appendMessage</code>.</li>
+                <li>The pause for approval (<code>ToolCallConfirmationPolicy</code> and <code>ToolCallDecisions</code>) did not
+                    exist in 1.x: there, a dangerous tool ran as soon as the model asked for it.</li>
+                <li>MCP comes in as a regular <code>ToolCallback</code> (<code>SyncMcpToolCallbackProvider</code>): for the
+                    <code>ChatClient</code>, an MCP server tool and a Java tool are the same thing, and the confirmation policy
+                    applies to both.</li>
+                <li>By handling session management by hand (and not with the <code>SessionAdvisors</code> of module 9), the
+                    paused turn writes nothing until the decision: with the advisor, resuming would duplicate the messages.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /enviar and /decidir -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">error</div>
+        <th:block th:if="${resultado}">
+            <span hidden id="dado-sessao" th:attr="data-sessao=${resultado.sessaoId()}"></span>
+            <ul class="avisos" th:if="${!resultado.avisos().isEmpty()}">
+                <li th:each="a : ${resultado.avisos()}" th:text="${a}">warning</li>
+            </ul>
+
+            <h3 class="titulo-saida">Timeline</h3>
+            <ol class="passos">
+                <li th:each="p : ${resultado.passos()}" th:classappend="${p.tipo()}">
+                    <strong th:text="${p.titulo()}">step</strong>
+                    <div class="detalhe" style="white-space:pre-wrap" th:if="${p.detalhe() != ''}" th:text="${p.detalhe()}">detail</div>
+                </li>
+            </ol>
+
+            <form class="pendente-card js-decisao" th:if="${resultado.pausado()}">
+                <h3>Waiting for your decision</h3>
+                <input type="hidden" name="id" th:value="${resultado.idPendencia()}">
+                <p class="dica" th:if="${resultado.textoParcial() != null and resultado.textoParcial() != ''}"
+                   th:text="${'The agent said: ' + resultado.textoParcial()}">text</p>
+                <div class="chamada-pendente" th:each="c : ${resultado.chamadas()}">
+                    <span class="nome" th:text="${c.nome()}">emitirOrdem</span>
+                    <span class="selo-confirma" th:if="${c.exigeConfirmacao()}">requires confirmation</span>
+                    <span class="legenda" th:unless="${c.exigeConfirmacao()}">does not require it, but the whole answer paused</span>
+                    <pre th:text="${c.argumentos()}">{}</pre>
+                    <div class="decisao">
+                        <label><input type="radio" th:name="${'decisao.' + c.chave()}" value="APROVAR"> Approve</label>
+                        <label><input type="radio" th:name="${'decisao.' + c.chave()}" value="RECUSAR" checked> Refuse</label>
+                        <input type="text" th:name="${'motivo.' + c.chave()}" placeholder="reason for refusal (goes back to the model)">
+                    </div>
+                </div>
+                <div class="botoes"><button type="submit">Send decision</button></div>
+            </form>
+
+            <th:block th:if="${resultado.resposta() != null}">
+                <h3 class="titulo-saida">Agent answer</h3>
+                <p class="metricas" th:with="r=${resultado.resposta()}"
+                   th:text="${r.latenciaMs() + ' ms · tokens: ' + (r.tokensPrompt() ?: '?') + ' + ' + (r.tokensResposta() ?: '?') + ' · ' + (r.modelo() ?: '')}">metrics</p>
+                <div class="texto" th:text="${resultado.resposta().texto()}">text</div>
+            </th:block>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-agente');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const ordens = document.getElementById('ordens');
+        const status = form.querySelector('.js-status');
+        const rotuloSessao = form.querySelector('.js-sessao');
+        const provedorEmb = document.getElementById('provedorEmb');
+        const modeloEmb = document.getElementById('modeloEmb');
+        let sessaoId = '';
+
+        const atualizarModelosEmb = () => {
+            const modelos = (provedorEmb.selectedOptions[0]?.dataset.embeddings || '').split(',').filter(Boolean);
+            modeloEmb.replaceChildren(...modelos.map((m) => Object.assign(document.createElement('option'),
+                {value: m, textContent: m})));
+        };
+        provedorEmb.addEventListener('change', atualizarModelosEmb);
+        atualizarModelosEmb();
+
+        const mostrarSessao = () => { rotuloSessao.textContent = sessaoId ? 'session ' + sessaoId.substring(0, 8) : 'no session'; };
+        const atualizarOrdens = () => fetch('/modulos/agente-final/ordens').then((r) => r.text())
+            .then((html) => { ordens.innerHTML = html; });
+
+        const enviar = (caminho, corpo, mensagem) => {
+            status.textContent = mensagem;
+            return fetch(caminho, {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => {
+                    resultado.innerHTML = html;
+                    const dado = document.getElementById('dado-sessao');
+                    if (dado) { sessaoId = dado.dataset.sessao; mostrarSessao(); }
+                })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .then(atualizarOrdens)
+                .finally(() => { status.textContent = ''; });
+        };
+
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams({
+                provedor: seletor.provedor(), modelo: seletor.modelo(), sessaoId, mensagem: form.mensagem.value,
+                provedorEmb: provedorEmb.value, modeloEmb: modeloEmb.value,
+                usarRag: document.getElementById('usarRag').checked, usarMcp: document.getElementById('usarMcp').checked,
+            });
+            enviar('/modulos/agente-final/enviar', corpo, 'the agent is working…');
+        });
+        resultado.addEventListener('submit', (ev) => {
+            if (!ev.target.classList.contains('js-decisao')) return;
+            ev.preventDefault();
+            enviar('/modulos/agente-final/decidir', new URLSearchParams(new FormData(ev.target)),
+                'applying the decision and continuing…');
+        });
+        document.getElementById('nova').addEventListener('click', () => {
+            sessaoId = ''; mostrarSessao(); resultado.textContent = '—';
+        });
+        document.querySelectorAll('.js-exemplo').forEach((b) =>
+            b.addEventListener('click', () => { form.mensagem.value = b.dataset.texto; }));
+        document.getElementById('btn-limpar').addEventListener('click', () => {
+            fetch('/modulos/agente-final/ordens/limpar', {method: 'POST'}).then((r) => r.text())
+                .then((html) => { ordens.innerHTML = html; });
+        });
+    </script>
+</main>
+</body>
+</html>

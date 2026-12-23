@@ -3,6 +3,7 @@ package com.gervasiodbjr.springailab.cache;
 import com.gervasiodbjr.springailab.chat.GravadorChatModel;
 import com.gervasiodbjr.springailab.chat.RespostaChat;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.chat.cache.semantic.SemanticCache;
 import org.springframework.ai.chat.cache.semantic.SemanticCacheAdvisor;
 import org.springframework.ai.chat.client.ChatClient;
@@ -41,16 +42,13 @@ public class CacheSemanticoService {
     static final String ATRIBUTO_ESCOPO = "escopo";
 
     public enum Backend {
-        MEMORIA("Em memória"), REDIS("Redis (DefaultSemanticCache)");
-
-        private final String rotulo;
-
-        Backend(String rotulo) {
-            this.rotulo = rotulo;
-        }
+        MEMORIA, REDIS;
 
         public String rotulo() {
-            return rotulo;
+            return switch (this) {
+                case MEMORIA -> Idioma.t("Em memória", "In memory");
+                case REDIS -> "Redis (DefaultSemanticCache)";
+            };
         }
     }
 
@@ -63,13 +61,13 @@ public class CacheSemanticoService {
 
         public Pedido {
             if (pergunta == null || pergunta.isBlank()) {
-                throw new IllegalArgumentException("Escreva uma pergunta.");
+                throw new IllegalArgumentException(Idioma.t("Escreva uma pergunta.", "Write a question."));
             }
             if (limiar < 0 || limiar > 1) {
-                throw new IllegalArgumentException("O limiar de similaridade deve ficar entre 0 e 1.");
+                throw new IllegalArgumentException(Idioma.t("O limiar de similaridade deve ficar entre 0 e 1.", "The similarity threshold must be between 0 and 1."));
             }
             if (ttlSegundos < 0) {
-                throw new IllegalArgumentException("O TTL não pode ser negativo.");
+                throw new IllegalArgumentException(Idioma.t("O TTL não pode ser negativo.", "The TTL cannot be negative."));
             }
             backend = backend == null ? Backend.MEMORIA : backend;
             escopo = escopo == null ? "" : escopo.strip();
@@ -161,7 +159,8 @@ public class CacheSemanticoService {
         long inicio = System.nanoTime();
         ChatResponse chat = ChatClient.builder(gravador).build().prompt()
                 .options(provedores.opcoes(pedido.provedorChat(), null, MAX_TOKENS))
-                .system("Você é o assistente da Lab DTVM. Responda em português, em até 3 frases.")
+                .system(Idioma.t("Você é o assistente da Lab DTVM. Responda em português, em até 3 frases.",
+                        "You are the assistant of Lab DTVM. Answer in English, in up to 3 sentences."))
                 .user(pedido.pergunta())
                 .advisors(advisor.build())
                 .advisors(a -> a.param(ATRIBUTO_ESCOPO, pedido.escopo()))
@@ -206,13 +205,14 @@ public class CacheSemanticoService {
     /** Responde se há um Redis atendendo no endereço configurado. */
     public String statusRedis() {
         if (!redisHabilitado) {
-            return "desligado: defina lab.cache.redis.habilitado=true";
+            return Idioma.t("desligado: defina lab.cache.redis.habilitado=true", "disabled: set lab.cache.redis.habilitado=true");
         }
         try {
             clienteRedis().ping();
             return null;
         } catch (RuntimeException e) {
-            return "sem resposta em " + redisEndereco() + " (suba o Redis Stack: docker compose up -d redis)";
+            return Idioma.t("sem resposta em " + redisEndereco() + " (suba o Redis Stack: docker compose up -d redis)",
+                    "no response from " + redisEndereco() + " (start Redis Stack: docker compose up -d redis)");
         }
     }
 
@@ -223,7 +223,8 @@ public class CacheSemanticoService {
         }
         String problema = statusRedis();
         if (problema != null) {
-            throw new IllegalStateException("O Redis não está disponível: " + problema + ".");
+            throw new IllegalStateException(Idioma.t("O Redis não está disponível: " + problema + ".",
+                    "Redis is not available: " + problema + "."));
         }
         String modelo = provedores.modeloEmbeddingEfetivo(provedorEmb, modeloEmb);
         String nome = provedorEmb + "-" + modelo.replaceAll("[^A-Za-z0-9]+", "-");

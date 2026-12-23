@@ -1,5 +1,7 @@
 package com.gervasiodbjr.springailab.cache;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
+
 import org.springframework.ai.chat.cache.semantic.SemanticCache;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.document.ContentFormatter;
@@ -63,7 +65,7 @@ public final class CacheEmMemoria implements SemanticCache {
 
     private CacheEmMemoria(Dados dados, double limiar) {
         if (limiar < 0 || limiar > 1) {
-            throw new IllegalArgumentException("O limiar de similaridade deve ficar entre 0 e 1.");
+            throw new IllegalArgumentException(Idioma.t("O limiar de similaridade deve ficar entre 0 e 1.", "The similarity threshold must be between 0 and 1."));
         }
         this.dados = dados;
         this.limiar = limiar;

@@ -58,10 +58,10 @@
 <pre><code>// lab-agentes: AgentesService (o fluxo é Java; cada passo é uma chamada ao ChatClient)
 
 // 1. Chain: a saída de um passo é a entrada do próximo, com uma porta no meio
-String fatos = chamar(SYS_EXTRAIR, mensagem);
+String fatos = chamar(sysExtrair(), mensagem);
 if (fatos.startsWith("NENHUM")) return "Obrigado pelo contato!";      // gate: o código para a cadeia
-String rascunho = chamar(SYS_REDIGIR, mensagem + fatos);
-String final = chamar(SYS_REVISAR, rascunho);
+String rascunho = chamar(sysRedigir(), mensagem + fatos);
+String final = chamar(sysRevisar(), rascunho);
 
 // 2. Routing: o modelo classifica, o switch do código escolhe o prompt
 Rota rota = client.prompt().messages(system, user).call().responseEntity(Rota.class).entity();
@@ -69,15 +69,15 @@ String resposta = chamar(sistemaDaRota(rota.categoria()), mensagem);
 
 // 3. Parallelization: análises independentes ao mesmo tempo, depois um agregador
 try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-    var risco = CompletableFuture.supplyAsync(() -> chamar(SYS_RISCO, mensagem), executor);
-    var humor = CompletableFuture.supplyAsync(() -> chamar(SYS_HUMOR, mensagem), executor);
-    var acao  = CompletableFuture.supplyAsync(() -> chamar(SYS_ACAO,  mensagem), executor);
-    resposta = chamar(SYS_AGREGAR, risco.join() + humor.join() + acao.join());
+    var risco = CompletableFuture.supplyAsync(() -> chamar(sysRisco(), mensagem), executor);
+    var humor = CompletableFuture.supplyAsync(() -> chamar(sysHumor(), mensagem), executor);
+    var acao  = CompletableFuture.supplyAsync(() -> chamar(sysAcao(),  mensagem), executor);
+    resposta = chamar(sysAgregar(), risco.join() + humor.join() + acao.join());
 }
 
 // 4. Evaluator-optimizer: o gerador escreve, o avaliador dá a nota, o código decide se repete
 for (int i = 1; i &lt;= maxIteracoes; i++) {
-    resposta = chamar(SYS_GERAR, mensagem + criticasDaVersaoAnterior);
+    resposta = chamar(sysGerar(), mensagem + criticasDaVersaoAnterior);
     Avaliacao a = avaliar(resposta);                // record Avaliacao(int nota, List&lt;String&gt; criticas)
     if (a.nota() >= notaMinima) break;              // a regra de parada é do código
     criticas = a.criticas();
