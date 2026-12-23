@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.provedores;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.google.genai.embedding.GoogleGenAiEmbeddingConnectionDetails;
@@ -37,8 +38,8 @@ class FabricaEmbeddings {
             case OPENAI -> openAi(provedor, modelo);
             case OLLAMA -> ollama(provedor, modelo);
             case GEMINI -> gemini(provedor, modelo);
-            default -> throw new IllegalArgumentException("O Spring AI não tem EmbeddingModel para o tipo "
-                    + provedor.tipo() + ".");
+            default -> throw new IllegalArgumentException(Idioma.t("O Spring AI não tem EmbeddingModel para o tipo ",
+                    "Spring AI has no EmbeddingModel for the type ") + provedor.tipo() + ".");
         };
     }
 

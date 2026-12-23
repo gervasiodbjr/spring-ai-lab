@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.ferramentas;
 
 import com.gervasiodbjr.springailab.chat.RespostaChat;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.ferramentas.GravadorFerramentas.ChamadaFerramenta;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import org.springframework.ai.chat.client.ChatClient;
@@ -33,10 +34,16 @@ public class FerramentasService {
     /** Cada rodada com ferramenta gasta tokens; modelos que "pensam" gastam mais ainda. */
     static final int MAX_TOKENS = 2048;
 
-    static final String SYSTEM = """
-            Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Para valores de cota, \
-            patrimônio e posições de clientes, use as ferramentas disponíveis: não invente números. \
-            Se não houver ferramenta para responder, diga isso. Responda em português, de forma curta.""";
+    /** Instrução de sistema, em método: o idioma é escolhido por requisição. */
+    static String system() {
+        return Idioma.t("""
+                Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Para valores de cota, \
+                patrimônio e posições de clientes, use as ferramentas disponíveis: não invente números. \
+                Se não houver ferramenta para responder, diga isso. Responda em português, de forma curta.""", """
+                You are the assistant of Lab DTVM, a fictitious fund administrator. For unit prices, \
+                net assets and client positions, use the available tools: do not invent numbers. \
+                If there is no tool to answer, say so. Answer in English, briefly.""");
+    }
 
     private final ProvedoresIA provedores;
 
@@ -60,8 +67,10 @@ public class FerramentasService {
         // IllegalArgumentException em vez de devolver o erro ao modelo. Sem cliente logado, a tool nem é registrada.
         boolean semMinhaPosicao = !pedido.temClienteLogado() && pedido.ferramentas().contains("minhaPosicao");
         if (semMinhaPosicao) {
-            avisos.add("minhaPosicao não foi registrada: sem cliente logado não há ToolContext, e o Spring AI recusa "
-                       + "a chamada de um método que exige ToolContext sem ele.");
+            avisos.add(Idioma.t("minhaPosicao não foi registrada: sem cliente logado não há ToolContext, e o Spring AI recusa "
+                       + "a chamada de um método que exige ToolContext sem ele.",
+                       "minhaPosicao was not registered: without a logged-in client there is no ToolContext, and Spring AI refuses "
+                       + "the call of a method that requires a ToolContext without one."));
         }
         List<ToolCallback> callbacks = Arrays.stream(ToolCallbacks.from(new FerramentasLab()))
                 .filter(cb -> pedido.ferramentas().contains(cb.getToolDefinition().name()))
@@ -71,7 +80,7 @@ public class FerramentasService {
 
         ChatClient.ChatClientRequestSpec spec = provedores.chatClientBuilder(provedor, modelo).build()
                 .prompt()
-                .system(SYSTEM)
+                .system(system())
                 .user(pedido.pergunta())
                 .options(provedores.opcoes(provedor, null, MAX_TOKENS));
         if (!callbacks.isEmpty()) {
@@ -87,13 +96,17 @@ public class FerramentasService {
 
         List<ChamadaFerramenta> chamadas = gravador.chamadas();
         if (callbacks.isEmpty()) {
-            avisos.add("Nenhuma ferramenta registrada: o modelo respondeu só com o que sabe.");
+            avisos.add(Idioma.t("Nenhuma ferramenta registrada: o modelo respondeu só com o que sabe.",
+                    "No tool registered: the model answered only with what it knows."));
         } else if (chamadas.isEmpty()) {
-            avisos.add("O modelo não chamou nenhuma ferramenta. Modelos pequenos às vezes ignoram as tools; "
-                       + "tente um modelo maior ou pergunte de forma mais direta.");
+            avisos.add(Idioma.t("O modelo não chamou nenhuma ferramenta. Modelos pequenos às vezes ignoram as tools; "
+                       + "tente um modelo maior ou pergunte de forma mais direta.",
+                       "The model did not call any tool. Small models sometimes ignore the tools; "
+                       + "try a bigger model or ask more directly."));
         }
         if (pedido.temClienteLogado() && !pedido.ferramentas().contains("minhaPosicao")) {
-            avisos.add("Há cliente logado no ToolContext, mas minhaPosicao não está marcada: ninguém vai ler esse dado.");
+            avisos.add(Idioma.t("Há cliente logado no ToolContext, mas minhaPosicao não está marcada: ninguém vai ler esse dado.",
+                    "There is a logged-in client in the ToolContext, but minhaPosicao is not ticked: nobody will read this data."));
         }
         return new Execucao(respostaChat, chamadas, avisos);
     }
@@ -109,7 +122,7 @@ public class FerramentasService {
 
         public Pedido {
             if (!StringUtils.hasText(pergunta)) {
-                throw new IllegalArgumentException("Escreva uma pergunta.");
+                throw new IllegalArgumentException(Idioma.t("Escreva uma pergunta.", "Write a question."));
             }
             ferramentas = ferramentas == null ? Set.of() : Set.copyOf(ferramentas);
             clienteLogado = clienteLogado == null ? "" : clienteLogado.strip();

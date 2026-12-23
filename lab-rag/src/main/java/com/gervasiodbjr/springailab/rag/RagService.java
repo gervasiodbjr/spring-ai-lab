@@ -2,6 +2,7 @@ package com.gervasiodbjr.springailab.rag;
 
 import com.gervasiodbjr.springailab.chat.GravadorChatModel;
 import com.gervasiodbjr.springailab.chat.RespostaChat;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -62,13 +63,13 @@ public class RagService {
 
         public Consulta {
             if (pergunta == null || pergunta.isBlank()) {
-                throw new IllegalArgumentException("Escreva uma pergunta.");
+                throw new IllegalArgumentException(Idioma.t("Escreva uma pergunta.", "Write a question."));
             }
             if (topK < 1 || topK > 20) {
-                throw new IllegalArgumentException("O topK deve ficar entre 1 e 20.");
+                throw new IllegalArgumentException(Idioma.t("O topK deve ficar entre 1 e 20.", "topK must be between 1 and 20."));
             }
             if (limiar < 0 || limiar > 1) {
-                throw new IllegalArgumentException("O limiar de similaridade deve ficar entre 0 e 1.");
+                throw new IllegalArgumentException(Idioma.t("O limiar de similaridade deve ficar entre 0 e 1.", "The similarity threshold must be between 0 and 1."));
             }
             filtro = filtro == null ? "" : filtro.strip();
         }
@@ -175,14 +176,16 @@ public class RagService {
         if (reescrever) {
             advisor.queryTransformers(RewriteQueryTransformer.builder()
                     .chatClientBuilder(ChatClient.builder(gravador))   // grava também a chamada de reescrita
-                    .targetSearchSystem("regulamentos de fundos de investimento").build());
+                    .targetSearchSystem(Idioma.t("regulamentos de fundos de investimento", "investment fund regulations")).build());
         }
 
         long inicio = System.nanoTime();
         ChatClientResponse resposta = construtor.build().prompt()
                 .options(provedores.opcoes(provedorChat, null, MAX_TOKENS))
-                .system("Você é o assistente da Lab DTVM. Responda só com base no contexto fornecido, em português, "
-                        + "em até 4 frases, e diga qual fundo a resposta cobre.")
+                .system(Idioma.t("Você é o assistente da Lab DTVM. Responda só com base no contexto fornecido, em português, "
+                        + "em até 4 frases, e diga qual fundo a resposta cobre.",
+                        "You are the assistant of Lab DTVM. Answer only based on the provided context, in English, "
+                        + "in up to 4 sentences, and say which fund the answer covers."))
                 .user(consulta.pergunta())
                 .advisors(advisor.build())
                 .advisors(a -> {
@@ -208,7 +211,8 @@ public class RagService {
             long inicioSem = System.nanoTime();
             ChatResponse sem = ChatClient.builder(provedores.chatModel(provedorChat, modeloChat)).build().prompt()
                     .options(provedores.opcoes(provedorChat, null, MAX_TOKENS))
-                    .system("Você é o assistente da Lab DTVM. Responda em português, em até 4 frases.")
+                    .system(Idioma.t("Você é o assistente da Lab DTVM. Responda em português, em até 4 frases.",
+                            "You are the assistant of Lab DTVM. Answer in English, in up to 4 sentences."))
                     .user(consulta.pergunta())
                     .call().chatResponse();
             semRag = RespostaChat.de(sem, (System.nanoTime() - inicioSem) / 1_000_000);
@@ -243,9 +247,12 @@ public class RagService {
         try {
             return parser.parse(texto);
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("Filtro inválido: " + texto
+            throw new IllegalArgumentException(Idioma.t("Filtro inválido: " + texto
                     + ". Use a sintaxe de metadados, por exemplo  classe == 'Ações' && capitulo >= 3  "
-                    + "(operadores ==, !=, >, >=, <, <=, in, nin, &&, ||, NOT).");   // sem causa: Erros.descrever mostraria só a do ANTLR
+                    + "(operadores ==, !=, >, >=, <, <=, in, nin, &&, ||, NOT).",
+                    "Invalid filter: " + texto
+                    + ". Use the metadata syntax, for example  classe == 'Ações' && capitulo >= 3  "
+                    + "(operators ==, !=, >, >=, <, <=, in, nin, &&, ||, NOT)."));   // sem causa: Erros.descrever mostraria só a do ANTLR
         }
     }
 
@@ -256,8 +263,10 @@ public class RagService {
     private Indice indiceDe(String provedor, String modelo) {
         Indice indice = indices.get(chave(provedor, modelo));
         if (indice == null) {
-            throw new IllegalStateException("O corpus ainda não foi indexado com este modelo de embedding. "
-                    + "Clique em \"Indexar\" primeiro.");
+            throw new IllegalStateException(Idioma.t("O corpus ainda não foi indexado com este modelo de embedding. "
+                    + "Clique em \"Indexar\" primeiro.",
+                    "The corpus has not been indexed with this embedding model yet. "
+                    + "Click \"Indexar\" first."));
         }
         return indice;
     }

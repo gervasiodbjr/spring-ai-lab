@@ -247,3 +247,7 @@ input.ordem { width: 4.5rem; }
 .chunk { border: 1px solid var(--borda); background: #fff; border-radius: 8px; padding: .5rem .8rem; margin-bottom: .5rem; }
 .chunk-cabecalho { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 .3rem; }
 .chunk details { font-size: .78rem; color: var(--suave); margin-top: .3rem; }
+
+.idiomas { display: flex; gap: .75rem; margin: .5rem 0; font-size: .85rem; }
+.idiomas a { opacity: .6; }
+.idiomas a.ativo { opacity: 1; font-weight: 600; text-decoration: underline; }

@@ -4,6 +4,8 @@ import com.gervasiodbjr.springailab.chat.ChatBasicoService;
 import com.gervasiodbjr.springailab.chat.RespostaChat;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.context.i18n.LocaleContext;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,11 +46,23 @@ class ChatBasicoController {
     Flux<ServerSentEvent<Pedaco>> stream(@RequestParam(defaultValue = "") String provedor,
                                          @RequestParam(defaultValue = "") String modelo,
                                          @RequestParam String mensagem) {
+        // O idioma da requisição não chega ao thread do Reactor: guardado aqui e reposto só para descrever o erro.
+        LocaleContext idioma = LocaleContextHolder.getLocaleContext();
         return Flux.defer(() -> service.perguntarEmStreaming(provedor, modelo, mensagem))
                 .map(texto -> ServerSentEvent.builder(new Pedaco(texto)).event("token").build())
                 .concatWith(Flux.just(ServerSentEvent.builder(new Pedaco("")).event("fim").build()))
                 .onErrorResume(e -> Flux.just(
-                        ServerSentEvent.builder(new Pedaco(Erros.descrever(e))).event("erro").build()));
+                        ServerSentEvent.builder(new Pedaco(descreverNoIdioma(e, idioma))).event("erro").build()));
+    }
+
+    private static String descreverNoIdioma(Throwable e, LocaleContext idioma) {
+        LocaleContext anterior = LocaleContextHolder.getLocaleContext();
+        LocaleContextHolder.setLocaleContext(idioma);
+        try {
+            return Erros.descrever(e);
+        } finally {
+            LocaleContextHolder.setLocaleContext(anterior);
+        }
     }
 
     record Pedaco(String t) {

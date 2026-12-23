@@ -1,12 +1,14 @@
 package com.gervasiodbjr.springailab.ferramentas;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -68,6 +70,65 @@ public final class CatalogoFerramentas {
             f("Atendimento", "agendarContato", "Agenda um contato do gerente de relacionamento com um cliente."),
             f("Atendimento", "consultarAgenciaMaisProxima", "Informa o ponto de atendimento mais próximo de um CEP."));
 
+    /**
+     * Descrições em inglês das fictícias, pelo nome. Ficam num mapa à parte para a lista em português acima seguir
+     * igual. Escolhidas em {@link #descricao(Fictica)} na hora da chamada, não numa constante.
+     */
+    private static final Map<String, String> DESCRICOES_EN = Map.ofEntries(
+            Map.entry("consultarTaxaAdministracao", "Looks up the annual administration fee of a Lab DTVM fund."),
+            Map.entry("consultarTaxaPerformance", "Looks up the performance fee and benchmark of a fund."),
+            Map.entry("consultarRegulamento", "Returns the summary of a fund's regulation: target investors, investment policy and deadlines."),
+            Map.entry("consultarCarteiraFundo", "Lists the assets in a fund's portfolio on the latest reference date."),
+            Map.entry("consultarRentabilidadeFundo", "Looks up a fund's accumulated return for the month, the year and 12 months."),
+            Map.entry("consultarPrazoResgate", "Reports the conversion and payment deadlines for a fund redemption."),
+            Map.entry("consultarLaminaFundo", "Returns the key information document (KID) of a fund."),
+            Map.entry("consultarPatrimonioMedio", "Looks up a fund's average net assets over the last 12 months."),
+            Map.entry("consultarCadastroCliente", "Returns a client's registration data: name, document, email and phone."),
+            Map.entry("consultarPerfilInvestidor", "Returns a client's investor profile (suitability) and the date of its last update."),
+            Map.entry("consultarExtratoCliente", "Lists a client's transactions in the month: investments, redemptions and come-cotas."),
+            Map.entry("consultarContaBancaria", "Returns the bank account registered for a client, for crediting redemptions."),
+            Map.entry("atualizarEmailCliente", "Updates a client's contact email."),
+            Map.entry("consultarProcuradores", "Lists a client's attorneys and legal representatives."),
+            Map.entry("consultarStatusOrdem", "Looks up the status of an investment or redemption order by order number."),
+            Map.entry("listarOrdensPendentes", "Lists a client's investment and redemption orders pending settlement."),
+            Map.entry("consultarCalendarioLiquidacao", "Reports the quotation and settlement dates of an operation."),
+            Map.entry("consultarLimiteAplicacao", "Looks up a client's available investment limit in a fund."),
+            Map.entry("simularResgate", "Simulates the net amount of a redemption, with taxes and fees."),
+            Map.entry("consultarHorarioCorte", "Reports the cut-off time for a fund's orders."),
+            Map.entry("calcularImpostoRenda", "Calculates income tax on a redemption's gain using the regressive table."),
+            Map.entry("calcularComeCotas", "Calculates a client's semi-annual come-cotas tax in a fixed income or multimarket fund."),
+            Map.entry("calcularIOF", "Calculates the IOF tax on a redemption made within 30 days."),
+            Map.entry("emitirInformeRendimentos", "Issues a client's annual income statement for the income tax return."),
+            Map.entry("consultarAliquotaFundo", "Reports the tax rate and tax regime that apply to a fund."),
+            Map.entry("consultarCustoMedio", "Calculates a client's average acquisition cost of units in a fund."),
+            Map.entry("consultarLimiteConcentracao", "Checks a fund's issuer concentration limits under CVM 175."),
+            Map.entry("consultarEnquadramentoFundo", "Reports whether a fund complies with the limits of its regulation and CVM 175."),
+            Map.entry("consultarPrazoEnvioCVM", "Looks up the deadline for submitting a mandatory report to CVM."),
+            Map.entry("consultarFatoRelevante", "Lists the material facts published by a fund."),
+            Map.entry("consultarAssembleias", "Lists the unitholder meetings called for a fund."),
+            Map.entry("consultarCheckPLD", "Looks up the result of a client's anti-money laundering (AML) check."),
+            Map.entry("gerarExtratoMensal", "Generates a client's monthly statement as a PDF."),
+            Map.entry("gerarRelatorioRentabilidade", "Generates the return report of a client's portfolio for the period."),
+            Map.entry("gerarRelatorioGestao", "Generates the monthly management report of a fund."),
+            Map.entry("exportarPosicoesCSV", "Exports the positions of all unitholders of a fund as CSV."),
+            Map.entry("consultarRankingFundos", "Returns the return ranking of Lab DTVM's funds."),
+            Map.entry("consultarComparativoBenchmark", "Compares a fund's return with the CDI and the Ibovespa."),
+            Map.entry("consultarTaxaSelic", "Looks up the current Selic rate."),
+            Map.entry("consultarTaxaCDI", "Looks up the CDI rate of the day."),
+            Map.entry("consultarIndiceInflacao", "Looks up the latest monthly IPCA and the 12-month accumulated rate."),
+            Map.entry("consultarCotacaoDolar", "Looks up the commercial dollar exchange rate."),
+            Map.entry("consultarCurvaJuros", "Looks up the vertices of the fixed-rate yield curve."),
+            Map.entry("consultarIbovespa", "Looks up the closing value of the Ibovespa index."),
+            Map.entry("abrirChamado", "Opens a customer service ticket for a client."),
+            Map.entry("consultarChamado", "Looks up the progress of a customer service ticket by its number."),
+            Map.entry("agendarContato", "Schedules a contact from the relationship manager with a client."),
+            Map.entry("consultarAgenciaMaisProxima", "Reports the branch closest to a ZIP code."));
+
+    /** Categorias em inglês, pelo nome em português. */
+    private static final Map<String, String> CATEGORIAS_EN = Map.of(
+            "Fundos", "Funds", "Clientes", "Clients", "Operações", "Operations", "Tributário", "Tax",
+            "Regulatório", "Regulatory", "Relatórios", "Reports", "Mercado", "Market", "Atendimento", "Customer service");
+
     /** Quantas das ferramentas são fictícias. */
     public static final int QUANTIDADE_FICTICIAS = 48;
 
@@ -85,8 +146,9 @@ public final class CatalogoFerramentas {
         for (Fictica ficticia : FICTICIAS) {
             todas.add(FunctionToolCallback
                     .builder(ficticia.nome(), (Entrada entrada) -> new Resposta(ficticia.nome(), entrada.chave(),
-                            "Dado sintético da ferramenta " + ficticia.nome() + " para " + entrada.chave() + "."))
-                    .description(ficticia.descricao())
+                            Idioma.t("Dado sintético da ferramenta " + ficticia.nome() + " para " + entrada.chave() + ".",
+                                    "Synthetic data from tool " + ficticia.nome() + " for " + entrada.chave() + ".")))
+                    .description(descricao(ficticia))
                     .inputType(Entrada.class)
                     .build());
         }
@@ -95,6 +157,10 @@ public final class CatalogoFerramentas {
 
     /** Nome → categoria; as 3 reais ficam em "Fundos" e "Clientes". */
     public static String categoria(String nome) {
+        return traduzirCategoria(categoriaPortugues(nome));
+    }
+
+    private static String categoriaPortugues(String nome) {
         return switch (nome) {
             case "listarFundos", "consultarCotacao" -> "Fundos";
             case "posicaoCliente" -> "Clientes";
@@ -109,6 +175,15 @@ public final class CatalogoFerramentas {
 
     private static Fictica f(String categoria, String nome, String descricao) {
         return new Fictica(categoria, nome, descricao);
+    }
+
+    /** A descrição da ficticia no idioma da requisição. */
+    private static String descricao(Fictica ficticia) {
+        return Idioma.t(ficticia.descricao(), DESCRICOES_EN.getOrDefault(ficticia.nome(), ficticia.descricao()));
+    }
+
+    private static String traduzirCategoria(String categoria) {
+        return Idioma.t(categoria, CATEGORIAS_EN.getOrDefault(categoria, categoria));
     }
 
     private record Fictica(String categoria, String nome, String descricao) {

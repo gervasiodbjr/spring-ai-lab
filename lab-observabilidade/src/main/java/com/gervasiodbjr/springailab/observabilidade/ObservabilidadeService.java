@@ -4,6 +4,7 @@ import com.gervasiodbjr.springailab.ferramentas.FerramentasLab;
 import com.gervasiodbjr.springailab.observabilidade.ColetorObservacoes.Metrica;
 import com.gervasiodbjr.springailab.observabilidade.ColetorObservacoes.Traco;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;
@@ -31,6 +32,10 @@ public class ObservabilidadeService {
             Você é o assistente de operações da Lab DTVM, uma administradora de fundos fictícia. Use as ferramentas \
             para consultar dados e não invente números. Responda em português, em poucas frases.""";
 
+    static final String SYSTEM_EN = """
+            You are the operations assistant of Lab DTVM, a fictitious fund administrator. Use the tools \
+            to look up data and do not invent numbers. Answer in English, in a few sentences.""";
+
     private final ProvedoresIA provedores;
     private final ObservationRegistry registro;
     private final ColetorObservacoes coletor;
@@ -45,7 +50,7 @@ public class ObservabilidadeService {
     public record Pedido(String pergunta, boolean ferramentas, boolean advisor) {
         public Pedido {
             if (!StringUtils.hasText(pergunta)) {
-                throw new IllegalArgumentException("Escreva a pergunta.");
+                throw new IllegalArgumentException(Idioma.t("Escreva a pergunta.", "Write the question."));
             }
         }
     }
@@ -62,12 +67,12 @@ public class ObservabilidadeService {
 
         long antes = coletor.ultimoId();
         Observation raiz = Observation.createNotStarted("lab.pergunta", registro)
-                .contextualName("pergunta ao ChatClient")
+                .contextualName(Idioma.t("pergunta ao ChatClient", "question to the ChatClient"))
                 .lowCardinalityKeyValue("lab.provedor", provedor)
                 .highCardinalityKeyValue("lab.pergunta", resumir(pedido.pergunta()));
         ChatResponse resposta = raiz.observe(() -> {
                 var spec = cliente.prompt()
-                    .messages(new SystemMessage(SYSTEM), new UserMessage(pedido.pergunta()))
+                    .messages(new SystemMessage(Idioma.t(SYSTEM, SYSTEM_EN)), new UserMessage(pedido.pergunta()))
                     .options(provedores.opcoes(provedor, null, MAX_TOKENS));
             if (pedido.ferramentas()) {
                 spec = spec.toolCallbacks(ToolCallbacks.from(new FerramentasLab()));

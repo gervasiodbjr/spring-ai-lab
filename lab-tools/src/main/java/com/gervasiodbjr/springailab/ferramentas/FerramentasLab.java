@@ -4,6 +4,7 @@ import com.gervasiodbjr.springailab.core.dominio.Cliente;
 import com.gervasiodbjr.springailab.core.dominio.DadosSinteticos;
 import com.gervasiodbjr.springailab.core.dominio.Fundo;
 import com.gervasiodbjr.springailab.core.dominio.Posicao;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -47,8 +48,9 @@ public class FerramentasLab {
                 .filter(f -> f.cnpj().equals(fundo.strip())
                              || f.nome().toLowerCase(Locale.ROOT).contains(fundo.strip().toLowerCase(Locale.ROOT)))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Fundo não encontrado: " + fundo
-                        + ". Fundos existentes: " + nomesDosFundos()));
+                .orElseThrow(() -> new IllegalArgumentException(Idioma.t(
+                        "Fundo não encontrado: " + fundo + ". Fundos existentes: " + nomesDosFundos(),
+                        "Fund not found: " + fundo + ". Existing funds: " + nomesDosFundos())));
         return new Cotacao(achado.cnpj(), achado.nome(), achado.valorCota(), DATA_REFERENCIA);
     }
 
@@ -70,7 +72,8 @@ public class FerramentasLab {
     public PosicaoCliente minhaPosicao(ToolContext contexto) {
         Object codigo = contexto == null ? null : contexto.getContext().get(CODIGO_CLIENTE);
         if (codigo == null) {
-            throw new IllegalStateException("Não há cliente logado nesta sessão.");
+            throw new IllegalStateException(Idioma.t("Não há cliente logado nesta sessão.",
+                    "There is no logged-in client in this session."));
         }
         return montarPosicao(codigo.toString());
     }
@@ -80,8 +83,11 @@ public class FerramentasLab {
         Cliente cliente = DadosSinteticos.CLIENTES.stream()
                 .filter(c -> c.codigo().equals(codigo))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Cliente não encontrado: " + codigoCliente
-                        + ". Clientes existentes: " + DadosSinteticos.CLIENTES.stream().map(Cliente::codigo).toList()));
+                .orElseThrow(() -> new IllegalArgumentException(Idioma.t(
+                        "Cliente não encontrado: " + codigoCliente + ". Clientes existentes: "
+                                + DadosSinteticos.CLIENTES.stream().map(Cliente::codigo).toList(),
+                        "Client not found: " + codigoCliente + ". Existing clients: "
+                                + DadosSinteticos.CLIENTES.stream().map(Cliente::codigo).toList())));
         List<ItemPosicao> itens = DadosSinteticos.posicoesDoCliente(codigo).stream().map(FerramentasLab::item).toList();
         BigDecimal total = itens.stream().map(ItemPosicao::saldo).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new PosicaoCliente(cliente.codigo(), cliente.nome(), cliente.perfilInvestidor(), itens, total);

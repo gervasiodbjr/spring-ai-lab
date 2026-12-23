@@ -3,6 +3,7 @@ package com.gervasiodbjr.springailab.web;
 import com.gervasiodbjr.springailab.core.catalogo.ModuloLab;
 import com.gervasiodbjr.springailab.observabilidade.ObservabilidadeService;
 import com.gervasiodbjr.springailab.observabilidade.ObservabilidadeService.Pedido;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,10 +16,14 @@ import java.util.List;
 @Controller
 class ObservabilidadeController {
 
-    private static final List<String> PERGUNTAS = List.of(
-            "Qual é a cota atual do fundo Multimercado?",
-            "Quanto o cliente C001 tem aplicado em cada fundo?",
-            "Explique em uma frase o que é come-cotas.");
+    /** Perguntas de exemplo; montadas a cada chamada porque o texto depende do idioma da requisição. */
+    private static List<String> perguntas() {
+        return List.of(
+                Idioma.t("Qual é a cota atual do fundo Multimercado?", "What is the current unit price of the Multimarket fund?"),
+                Idioma.t("Quanto o cliente C001 tem aplicado em cada fundo?",
+                        "How much has client C001 invested in each fund?"),
+                Idioma.t("Explique em uma frase o que é come-cotas.", "Explain in one sentence what come-cotas is."));
+    }
 
     private final ObservabilidadeService service;
 
@@ -29,7 +34,7 @@ class ObservabilidadeController {
     @GetMapping("/modulos/observabilidade")
     String pagina(Model model) {
         model.addAttribute("modulo", ModuloLab.porSlug("observabilidade").orElseThrow());
-        model.addAttribute("perguntas", PERGUNTAS);
+        model.addAttribute("perguntas", perguntas());
         painel(model);
         return "modulos/observabilidade";
     }

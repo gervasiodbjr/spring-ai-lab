@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.ferramentas;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -30,9 +31,12 @@ public class LivroDeOrdens {
     }
 
     public synchronized Ordem cancelar(String numero) {
-        Ordem ordem = buscar(numero).orElseThrow(() -> new IllegalArgumentException("Ordem não encontrada: " + numero));
+        Ordem ordem = buscar(numero).orElseThrow(() -> new IllegalArgumentException(
+                Idioma.t("Ordem não encontrada: " + numero, "Order not found: " + numero)));
         if (!"REGISTRADA".equals(ordem.status())) {
-            throw new IllegalStateException("A ordem " + ordem.numero() + " já está " + ordem.status() + ".");
+            throw new IllegalStateException(Idioma.t(
+                    "A ordem " + ordem.numero() + " já está " + ordem.status() + ".",
+                    "Order " + ordem.numero() + " is already " + ordem.status() + "."));
         }
         Ordem cancelada = new Ordem(ordem.numero(), ordem.codigoCliente(), ordem.cnpjFundo(), ordem.fundo(), ordem.tipo(),
                 ordem.valor(), "CANCELADA", ordem.emitidaEm());

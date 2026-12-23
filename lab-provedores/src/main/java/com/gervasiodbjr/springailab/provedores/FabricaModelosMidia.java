@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.provedores;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.audio.transcription.TranscriptionModel;
 import org.springframework.ai.audio.tts.TextToSpeechModel;
@@ -94,8 +95,10 @@ class FabricaModelosMidia {
     /** Módulo 16: só o tipo {@code openai} tem {@code ModerationModel} no Lab (a OpenAI ou uma API compatível). */
     ModerationModel moderacao(LabAiProperties.Provedor provedor, String modelo) {
         if (provedor.tipo() != TipoProvedor.OPENAI) {
-            throw new IllegalArgumentException("O Lab só tem ModerationModel para o tipo openai (a OpenAI ou uma API "
-                    + "compatível que implemente /v1/moderations); o tipo " + provedor.tipo() + " não tem.");
+            throw new IllegalArgumentException(Idioma.t("O Lab só tem ModerationModel para o tipo openai (a OpenAI ou uma API "
+                    + "compatível que implemente /v1/moderations); o tipo " + provedor.tipo() + " não tem.",
+                    "The Lab only has a ModerationModel for the openai type (OpenAI or an API compatible that implements "
+                    + "/v1/moderations); the type " + provedor.tipo() + " does not have one."));
         }
         OpenAiModerationOptions.Builder opcoes = OpenAiModerationOptions.builder().apiKey(provedor.apiKey());
         if (StringUtils.hasText(modelo)) {
@@ -136,7 +139,7 @@ class FabricaModelosMidia {
     }
 
     private static IllegalArgumentException semMidia(LabAiProperties.Provedor provedor) {
-        return new IllegalArgumentException("O Spring AI não tem modelos de imagem, fala nem transcrição para o tipo "
-                + provedor.tipo() + ".");
+        return new IllegalArgumentException(Idioma.t("O Spring AI não tem modelos de imagem, fala nem transcrição para o tipo ",
+                "Spring AI has no image, speech or transcription models for the type ") + provedor.tipo() + ".");
     }
 }

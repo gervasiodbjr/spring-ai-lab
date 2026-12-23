@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.agente;
 
 import com.gervasiodbjr.springailab.chat.RespostaChat;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.ferramentas.AprovacaoService.ChamadaPendente;
 import com.gervasiodbjr.springailab.ferramentas.AprovacaoService.Decisao;
 import com.gervasiodbjr.springailab.ferramentas.AprovacaoService.Passo;
@@ -66,15 +67,26 @@ public class AgenteService {
     static final Duration VALIDADE = Duration.ofMinutes(30);
     static final String CONEXAO_MCP = "lab-local";
 
-    static final String SYSTEM = """
-            Você é o agente da Lab DTVM, uma administradora de fundos fictícia. Atende cotistas em português, com \
-            respostas curtas. Regras:
-            - Dúvidas sobre regras dos fundos (taxas, prazos, riscos, política): responda só com os trechos dos \
-            regulamentos abaixo e cite o fundo. Se os trechos não cobrem a pergunta, diga que não sabe.
-            - Números de cotas, fundos e posições: use as ferramentas, não invente valores.
-            - Aplicações e resgates: só emita a ordem quando o cliente, o fundo, o tipo e o valor estiverem claros. \
-            A emissão depende da aprovação de uma pessoa; se for recusada, explique sem insistir.
-            - Use o que o usuário já disse na conversa.""";
+    /** O prompt de sistema do agente; método, não constante, para resolver o idioma da requisição. */
+    static String system() {
+        return Idioma.t("""
+                Você é o agente da Lab DTVM, uma administradora de fundos fictícia. Atende cotistas em português, com \
+                respostas curtas. Regras:
+                - Dúvidas sobre regras dos fundos (taxas, prazos, riscos, política): responda só com os trechos dos \
+                regulamentos abaixo e cite o fundo. Se os trechos não cobrem a pergunta, diga que não sabe.
+                - Números de cotas, fundos e posições: use as ferramentas, não invente valores.
+                - Aplicações e resgates: só emita a ordem quando o cliente, o fundo, o tipo e o valor estiverem claros. \
+                A emissão depende da aprovação de uma pessoa; se for recusada, explique sem insistir.
+                - Use o que o usuário já disse na conversa.""", """
+                You are the agent of Lab DTVM, a fictitious fund administrator. You serve unitholders in English, with \
+                short answers. Rules:
+                - Questions about fund rules (fees, deadlines, risks, policy): answer only with the excerpts from the \
+                fund rules below and cite the fund. If the excerpts do not cover the question, say you do not know.
+                - Share counts, funds and positions: use the tools, do not invent values.
+                - Investments and redemptions: only issue the order when the client, the fund, the type and the amount \
+                are clear. Issuing depends on a person's approval; if it is declined, explain without insisting.
+                - Use what the user has already said in the conversation.""");
+    }
 
     private final ProvedoresIA provedores;
     private final RagService rag;
@@ -103,7 +115,7 @@ public class AgenteService {
                          boolean usarMcp) {
         public Pedido {
             if (!StringUtils.hasText(mensagem)) {
-                throw new IllegalArgumentException("Escreva a mensagem.");
+                throw new IllegalArgumentException(Idioma.t("Escreva a mensagem.", "Write the message."));
             }
         }
     }
@@ -136,12 +148,13 @@ public class AgenteService {
         boolean nova = !StringUtils.hasText(pedido.sessaoId());
         String sessaoId = nova ? conversas.criar(titulo(pedido.mensagem()), provedor, modelo).id() : pedido.sessaoId();
         if (sessoes.findById(sessaoId) == null) {
-            throw new IllegalArgumentException("Sessão não encontrada: " + sessaoId);
+            throw new IllegalArgumentException(Idioma.t("Sessão não encontrada: ", "Session not found: ") + sessaoId);
         }
         List<Message> historico = sessoes.getActiveMessages(sessaoId);
-        passos.add(new Passo("sessao", "Sessão " + (nova ? "criada" : "retomada"),
-                historico.size() + " mensagem(ns) no histórico ativo"));
-        passos.add(new Passo("pergunta", "Mensagem", pedido.mensagem()));
+        passos.add(new Passo("sessao",
+                nova ? Idioma.t("Sessão criada", "Session created") : Idioma.t("Sessão retomada", "Session resumed"),
+                historico.size() + Idioma.t(" mensagem(ns) no histórico ativo", " message(s) in the active history")));
+        passos.add(new Passo("pergunta", Idioma.t("Mensagem", "Message"), pedido.mensagem()));
 
         String contextoRag = "";
         if (StringUtils.hasText(pedido.provedorEmbedding())) {
@@ -149,17 +162,20 @@ public class AgenteService {
                 List<Trecho> trechos = rag.buscar(pedido.provedorEmbedding(), pedido.modeloEmbedding(),
                         new Consulta(pedido.mensagem(), 3, 0, null)).trechos();
                 contextoRag = formatar(trechos);
-                passos.add(new Passo("rag", "RAG: " + trechos.size() + " trecho(s) dos regulamentos",
+                passos.add(new Passo("rag", Idioma.t("RAG: " + trechos.size() + " trecho(s) dos regulamentos",
+                        "RAG: " + trechos.size() + " excerpt(s) from the fund rules"),
                         trechos.stream().map(t -> "[" + t.metadados().getOrDefault("fundo", "?") + " · cap. "
                                 + t.metadados().getOrDefault("capitulo", "?") + (t.score() == null ? "" : String.format(" · %.2f", t.score()))
                                 + "] " + resumir(t.texto())).reduce((a, b) -> a + "\n" + b).orElse("")));
             } catch (RuntimeException e) {
-                avisos.add("RAG indisponível, o agente seguiu sem os regulamentos: " + mensagem(e));
+                avisos.add(Idioma.t("RAG indisponível, o agente seguiu sem os regulamentos: ",
+                        "RAG unavailable, the agent continued without the fund rules: ") + mensagem(e));
             }
         }
 
         List<Message> conversa = new ArrayList<>();
-        conversa.add(new SystemMessage(SYSTEM + (contextoRag.isEmpty() ? "" : "\n\nTrechos dos regulamentos:\n" + contextoRag)));
+        conversa.add(new SystemMessage(system() + (contextoRag.isEmpty() ? "" : Idioma.t("\n\nTrechos dos regulamentos:\n",
+                "\n\nFund rule excerpts:\n") + contextoRag)));
         conversa.addAll(historico);
         conversa.add(new UserMessage(pedido.mensagem()));
 
@@ -171,7 +187,8 @@ public class AgenteService {
     public Resultado decidir(String idPendencia, Map<String, Decisao> decisoes) {
         Pendencia pendencia = idPendencia == null ? null : pendencias.remove(idPendencia);
         if (pendencia == null) {
-            throw new IllegalArgumentException("Pendência não encontrada: já foi decidida ou expirou.");
+            throw new IllegalArgumentException(Idioma.t("Pendência não encontrada: já foi decidida ou expirou.",
+                    "Pending request not found: it was already decided or expired."));
         }
         List<Passo> passos = new ArrayList<>(pendencia.passos());
         List<String> avisos = new ArrayList<>();
@@ -184,11 +201,11 @@ public class AgenteService {
             Decisao decisao = decisoes.get(chave);
             if (decisao != null && decisao.aprovar()) {
                 lista.add(ToolCallDecision.allow(chave));
-                passos.add(new Passo("aprovada", "Você aprovou " + nome, ""));
+                passos.add(new Passo("aprovada", Idioma.t("Você aprovou ", "You approved ") + nome, ""));
             } else {
                 String motivo = decisao == null ? "" : decisao.motivo();
                 lista.add(StringUtils.hasText(motivo) ? ToolCallDecision.deny(chave, motivo) : ToolCallDecision.deny(chave));
-                passos.add(new Passo("recusada", "Você recusou " + nome,
+                passos.add(new Passo("recusada", Idioma.t("Você recusou ", "You declined ") + nome,
                         StringUtils.hasText(motivo) ? motivo : ToolCallDecision.DEFAULT_DENY_MESSAGE));
             }
         }
@@ -216,7 +233,8 @@ public class AgenteService {
 
         List<ChamadaFerramenta> executadas = contexto.gravador().chamadas();
         for (ChamadaFerramenta c : executadas) {
-            passos.add(new Passo(c.ok() ? "executada" : "erro", "Executou " + c.nome() + " (" + contexto.origem(c.nome()) + ")",
+            passos.add(new Passo(c.ok() ? "executada" : "erro",
+                    Idioma.t("Executou ", "Ran ") + c.nome() + " (" + contexto.origem(c.nome()) + ")",
                     c.argumentos() + "  →  " + (c.ok() ? c.resultado() : c.erro())));
         }
 
@@ -231,8 +249,11 @@ public class AgenteService {
                         aguardando.contains(chaves.get(i))));
             }
             String id = UUID.randomUUID().toString();
-            passos.add(new Passo("pausa", "Pausa: " + chamadas.size() + " chamada(s) à espera de decisão",
-                    "Nada foi executado nesta resposta do modelo. A sessão só recebe o turno quando ele terminar."));
+            passos.add(new Passo("pausa",
+                    Idioma.t("Pausa: " + chamadas.size() + " chamada(s) à espera de decisão",
+                            "Pause: " + chamadas.size() + " call(s) awaiting decision"),
+                    Idioma.t("Nada foi executado nesta resposta do modelo. A sessão só recebe o turno quando ele terminar.",
+                            "Nothing was executed in this model response. The session only receives the turn when it finishes.")));
             pendencias.put(id, new Pendencia(id, provedor, modelo, sessaoId, nova, mensagem, usarMcp, conversa, resposta,
                     List.copyOf(passos), Instant.now()));
             return new Resultado(sessaoId, nova, id, chamadas, pausada.getText(), null, List.copyOf(passos), executadas,
@@ -240,14 +261,17 @@ public class AgenteService {
         }
 
         RespostaChat respostaChat = RespostaChat.de(resposta, latencia);
-        passos.add(new Passo("resposta", "Resposta do agente", respostaChat.texto()));
+        passos.add(new Passo("resposta", Idioma.t("Resposta do agente", "Agent reply"), respostaChat.texto()));
         if (StringUtils.hasText(respostaChat.texto())) {
             sessoes.appendMessage(sessaoId, new UserMessage(mensagem));
             sessoes.appendMessage(sessaoId, new AssistantMessage(respostaChat.texto()));
-            passos.add(new Passo("sessao", "Turno gravado na sessão", "pergunta e resposta; "
-                    + sessoes.getActiveMessages(sessaoId).size() + " mensagem(ns) ativas agora"));
+            passos.add(new Passo("sessao", Idioma.t("Turno gravado na sessão", "Turn saved to the session"),
+                    Idioma.t("pergunta e resposta; ", "question and reply; ")
+                    + sessoes.getActiveMessages(sessaoId).size()
+                    + Idioma.t(" mensagem(ns) ativas agora", " message(s) active now")));
         } else {
-            avisos.add("O modelo respondeu vazio: o turno não foi gravado na sessão.");
+            avisos.add(Idioma.t("O modelo respondeu vazio: o turno não foi gravado na sessão.",
+                    "The model replied empty: the turn was not saved to the session."));
         }
         return new Resultado(sessaoId, nova, null, List.of(), "", respostaChat, List.copyOf(passos), executadas,
                 List.copyOf(avisos));
@@ -266,13 +290,15 @@ public class AgenteService {
 
         Contexto(boolean usarMcp, List<String> avisos) {
             List<ToolCallback> leitura = new ArrayList<>();
-            String origemLeitura = "tool local";
+            String origemLeitura = Idioma.t("tool local", "local tool");
             if (usarMcp) {
                 try {
                     leitura.addAll(mcp.ferramentas(CONEXAO_MCP, Set.of()));
                     origemLeitura = "MCP " + CONEXAO_MCP;
                 } catch (RuntimeException e) {
-                    avisos.add("MCP indisponível (" + mensagem(e) + "): as consultas rodaram como tools locais.");
+                    avisos.add(Idioma.t("MCP indisponível (", "MCP unavailable (") + mensagem(e)
+                            + Idioma.t("): as consultas rodaram como tools locais.",
+                                    "): the queries ran as local tools."));
                 }
             }
             if (leitura.isEmpty()) {
@@ -284,7 +310,8 @@ public class AgenteService {
             }
             for (ToolCallback cb : ToolCallbacks.from(new OrdensLab(livro))) {
                 origens.put(cb.getToolDefinition().name(), cb.getToolMetadata().requiresConfirmation()
-                        ? "tool local, exige aprovação" : "tool local");
+                        ? Idioma.t("tool local, exige aprovação", "local tool, requires approval")
+                        : Idioma.t("tool local", "local tool"));
                 callbacks.add(gravador.embrulhar(cb));
             }
             this.gerente = ToolCallingManager.builder()

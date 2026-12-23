@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.chat;
 
 import com.gervasiodbjr.springailab.chat.SaidaEstruturadaService.Alvo;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 
 import java.util.List;
 
@@ -46,26 +47,46 @@ public final class ExemplosSaidaEstruturada {
 
     public static List<Exemplo> todos() {
         return List.of(
-                new Exemplo("nota", "Nota de corretagem → record", Alvo.NOTA,
-                        "Extraia todos os dados desta nota de corretagem.", NOTA,
-                        "Clique em \"Ver schema\" para ver o JSON Schema gerado a partir do record e as instruções "
+                new Exemplo("nota", Idioma.t("Nota de corretagem → record", "Brokerage note → record"), Alvo.NOTA,
+                        Idioma.t("Extraia todos os dados desta nota de corretagem.",
+                                "Extract all the data from this brokerage note."), NOTA,
+                        Idioma.t("Clique em \"Ver schema\" para ver o JSON Schema gerado a partir do record e as instruções "
                         + "que vão no fim da mensagem do usuário. Depois extraia: a conferência é feita em Java, "
                         + "com o objeto. Ligue \"Saída nativa\" e compare o prompt enviado: as instruções somem e o "
-                        + "schema vai nas opções da requisição."),
-                new Exemplo("operacoes", "Só as operações → List<Operacao>", Alvo.OPERACOES,
-                        "Liste as operações desta nota de corretagem.", NOTA,
-                        "Tipo genérico: List<Operacao>.class não existe em Java, por isso o conversor recebe um "
+                        + "schema vai nas opções da requisição.",
+                        "Click \"View schema\" to see the JSON Schema generated from the record and the instructions "
+                        + "that go at the end of the user message. Then extract: the check is done in Java, "
+                        + "on the object. Turn on \"Native output\" and compare the prompt sent: the instructions disappear and the "
+                        + "schema goes in the request options.")),
+                new Exemplo("operacoes", Idioma.t("Só as operações → List<Operacao>", "Only the trades → List<Operacao>"),
+                        Alvo.OPERACOES,
+                        Idioma.t("Liste as operações desta nota de corretagem.",
+                                "List the trades in this brokerage note."), NOTA,
+                        Idioma.t("Tipo genérico: List<Operacao>.class não existe em Java, por isso o conversor recebe um "
                         + "ParameterizedTypeReference e o schema tem \"type\": \"array\" na raiz. Com a saída nativa "
-                        + "na OpenAI a chamada falha: a API de Structured Outputs só aceita objeto na raiz."),
-                new Exemplo("mapa", "Sem classe → Map<String, Object>", Alvo.MAPA,
-                        "Monte um resumo desta nota com as chaves: cliente, data, quantidadeDeOperacoes, "
-                        + "valorLiquido e sinal (D ou C).", NOTA,
-                        "O MapOutputConverter não gera schema: as instruções só pedem \"um JSON\". As chaves que "
-                        + "voltam dependem do que o modelo entendeu, e os números chegam como Integer ou Double."),
-                new Exemplo("tickers", "Lista de textos → List<String>", Alvo.LISTA,
-                        "Quais ativos foram negociados nesta nota? Responda só com os códigos de negociação.", NOTA,
-                        "O ListOutputConverter pede valores separados por vírgula e quebra o texto com o "
+                        + "na OpenAI a chamada falha: a API de Structured Outputs só aceita objeto na raiz.",
+                        "Generic type: List<Operacao>.class does not exist in Java, so the converter receives a "
+                        + "ParameterizedTypeReference and the schema has \"type\": \"array\" at the root. With native output "
+                        + "on OpenAI the call fails: the Structured Outputs API only accepts an object at the root.")),
+                new Exemplo("mapa", Idioma.t("Sem classe → Map<String, Object>", "No class → Map<String, Object>"),
+                        Alvo.MAPA,
+                        Idioma.t("Monte um resumo desta nota com as chaves: cliente, data, quantidadeDeOperacoes, "
+                        + "valorLiquido e sinal (D ou C).",
+                        "Build a summary of this note with the keys: cliente, data, quantidadeDeOperacoes, "
+                        + "valorLiquido and sinal (D or C)."), NOTA,
+                        Idioma.t("O MapOutputConverter não gera schema: as instruções só pedem \"um JSON\". As chaves que "
+                        + "voltam dependem do que o modelo entendeu, e os números chegam como Integer ou Double.",
+                        "MapOutputConverter does not generate a schema: the instructions only ask for \"a JSON\". The keys "
+                        + "that come back depend on what the model understood, and the numbers arrive as Integer or Double.")),
+                new Exemplo("tickers", Idioma.t("Lista de textos → List<String>", "List of texts → List<String>"),
+                        Alvo.LISTA,
+                        Idioma.t("Quais ativos foram negociados nesta nota? Responda só com os códigos de negociação.",
+                                "Which assets were traded in this note? Answer only with the trading codes."), NOTA,
+                        Idioma.t("O ListOutputConverter pede valores separados por vírgula e quebra o texto com o "
                         + "ConversionService do Spring. Não há JSON nem schema: se o modelo escrever uma frase antes, "
-                        + "ela vira o primeiro item da lista."));
+                        + "ela vira o primeiro item da lista.",
+                        "ListOutputConverter asks for comma-separated values and splits the text with the "
+                        + "Spring ConversionService. There is no JSON or schema: if the model writes a sentence first, "
+                        + "it becomes the first item of the list.")));
     }
 }

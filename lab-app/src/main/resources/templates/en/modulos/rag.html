@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>RAG · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 3 · Data</p>
+    <h1>12 · RAG</h1>
+    <p class="lead"><strong>Modular RAG</strong>: before calling the model, the
+        <code>RetrievalAugmentationAdvisor</code> searches the <code>VectorStore</code> for the chunks most similar to the
+        question and injects them into the prompt. Here the corpus is the regulations of three fictitious funds, cut into chunks
+        (as in module 11) and stored in an in-memory <code>SimpleVectorStore</code>. See the retrieved chunks, the
+        score of each one, and the effect of the <strong>metadata filter</strong>, written as text resembling SQL.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <h3 class="titulo-saida">1. Index</h3>
+            <details class="rodada">
+                <summary>Corpus: 3 regulations × 4 chapters (metadata fund, class, risk, capitulo, ano)</summary>
+                <ul class="mensagens">
+                    <li th:each="f : ${fundos}">
+                        <strong th:text="${f.nome()}">fund</strong>
+                        <span class="metricas" th:text="${'class ' + f.classe() + ' · risk ' + f.risco()}">class</span>
+                    </li>
+                </ul>
+            </details>
+            <form id="form-indexar" class="linha-opcoes">
+                <label class="campo">Embedding provider
+                    <select name="provedorEmb" id="provedorEmb">
+                        <option th:each="p : ${provedores}" th:if="${!p.embeddings().isEmpty()}"
+                                th:value="${p.id()}"
+                                th:text="${p.nome() + (p.disponivel() ? '' : ' — ' + p.indisponivelPorque())}"
+                                th:disabled="${!p.disponivel()}"
+                                th:attr="data-embeddings=${#strings.listJoin(p.embeddings(), ',')}">provider</option>
+                    </select>
+                </label>
+                <label class="campo">Embedding model
+                    <select name="modeloEmb" id="modeloEmb"></select>
+                </label>
+                <button type="submit">Index</button>
+                <span class="metricas js-status-indexar"></span>
+            </form>
+            <p class="dica">Each embedding model has its own index: vectors from different models cannot be compared.
+                The index stays in memory and disappears when the app restarts.</p>
+            <div id="indexacao" class="saida">—</div>
+
+            <h3 class="titulo-saida">2. Ask</h3>
+            <form id="form-rag">
+                <label class="campo">Question
+                    <textarea name="pergunta" rows="2" required th:text="${perguntas.get(0)}"></textarea>
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-pergunta" th:each="q, i : ${perguntas}"
+                            th:attr="data-texto=${q}" th:text="${'Question ' + (i.index + 1)}">Question</button>
+                </div>
+                <div class="linha-opcoes">
+                    <label class="campo">topK
+                        <input type="number" name="topK" value="4" min="1" max="20">
+                    </label>
+                    <label class="campo">Similarity threshold (0 to 1)
+                        <input type="number" name="limiar" value="0" min="0" max="1" step="0.05">
+                    </label>
+                </div>
+                <label class="campo">Metadata filter (optional)
+                    <input name="filtro" placeholder="classe == 'Ações' &amp;&amp; capitulo >= 3" autocomplete="off">
+                </label>
+                <div class="botoes">
+                    <button type="button" class="secundario js-filtro" th:each="f : ${filtros}"
+                            th:attr="data-texto=${f}" th:text="${f}">filter</button>
+                </div>
+                <div class="linha-opcoes">
+                    <label class="marcar"><input type="checkbox" name="reescrever" value="true">
+                        Rewrite the question before searching (<code>RewriteQueryTransformer</code>, +1 call)</label>
+                    <label class="marcar"><input type="checkbox" name="comparar" value="true" checked>
+                        Compare with the answer without RAG (+1 call)</label>
+                </div>
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="button" id="btn-buscar" class="secundario">Search only (without calling the model)</button>
+                    <button type="submit">Ask with RAG</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-rag: RagService
+VectorStore store = SimpleVectorStore.builder(embeddingModel).build();
+store.add(new TokenTextSplitter().apply(documentos));              // embeds each chunk and stores it
+
+// Retrieval only: topK, threshold and filter as text
+List&lt;Document&gt; trechos = store.similaritySearch(SearchRequest.builder()
+        .query("taxa de performance").topK(4).similarityThreshold(0.3)
+        .filterExpression("classe == 'Multimercado' &amp;&amp; capitulo >= 3")
+        .build());                                                 // Document.getScore() = similarity
+
+// Modular RAG: the advisor searches and injects the context into the prompt
+RetrievalAugmentationAdvisor rag = RetrievalAugmentationAdvisor.builder()
+        .queryTransformers(RewriteQueryTransformer.builder().chatClientBuilder(builder).build())
+        .documentRetriever(VectorStoreDocumentRetriever.builder()
+                .vectorStore(store).topK(4).similarityThreshold(0.3).build())
+        .queryAugmenter(ContextualQueryAugmenter.builder().allowEmptyContext(true).build())
+        .build();
+
+ChatClientResponse resposta = chatClient.prompt().user(pergunta)
+        .advisors(rag)
+        .advisors(a -&gt; a.param(VectorStoreDocumentRetriever.FILTER_EXPRESSION, "classe == 'Ações'"))
+        .call().chatClientResponse();
+resposta.context().get(RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT);   // the Documents used</code></pre>
+            <ul>
+                <li>The steps of modular RAG are interchangeable parts: <code>QueryTransformer</code> (rewrites, compresses or
+                    translates the question), <code>QueryExpander</code> (generates variations), <code>DocumentRetriever</code>,
+                    <code>DocumentJoiner</code>, <code>DocumentPostProcessor</code> and <code>QueryAugmenter</code>.</li>
+                <li>The <code>GravadorChatModel</code> (the same one from module 4) shows the prompt that reached the model: that is
+                    where the injected context can be seen.</li>
+                <li>The filter applies both to the direct search and to the advisor (parameter <code>FILTER_EXPRESSION</code>);
+                    each vector store translates it to its own native syntax.</li>
+                <li>Swap <code>SimpleVectorStore</code> for PGVector, Redis or another one: the rest of the code does not change,
+                    only the <code>VectorStore</code> bean (and, in those cases, storage is no longer in memory).</li>
+            </ul>
+            <p>Files: <code>lab-rag/.../RagService.java</code>, <code>RegulamentosLab.java</code> and
+                <code>lab-app/.../web/RagController.java</code>. The embedding models come from
+                <code>lab-provedores/.../FabricaEmbeddings.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li><code>RetrievalAugmentationAdvisor</code> (modular RAG) is the recommended path; the
+                    <code>QuestionAnswerAdvisor</code> still exists for the simple case, without the configurable steps.</li>
+                <li>The text metadata filter is the same as in 1.x (<code>FilterExpressionTextParser</code>); the
+                    <code>Filter.Expression</code> can also be built in code with
+                    <code>FilterExpressionBuilder</code>.</li>
+                <li>The per-provider embeddings use the new 2.x models: <code>OpenAiEmbeddingModel</code> on top of the official SDK,
+                    <code>OllamaEmbeddingModel</code> and, for Gemini, the separate artifact
+                    <code>spring-ai-google-genai-embedding</code>.</li>
+                <li>In 2.1 there are also <code>DecisionDocumentFilter</code> and <code>DecisionDocumentReranker</code> as
+                    <code>DocumentPostProcessor</code>s: module 17 explores the Decision API.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /indexar -->
+    <th:block th:fragment="indexacao">
+        <div th:if="${erro}" class="erro" th:text="${erro}">error</div>
+        <p th:if="${indexacao}" class="metricas">
+            <span th:text="${indexacao.modeloEmbedding()}">model</span> ·
+            <span th:text="${indexacao.documentos() + ' documents → ' + indexacao.chunks() + ' chunks'}">12 → 20</span> ·
+            <span th:text="${indexacao.dimensoes() + ' dimensions'}">768</span> ·
+            <span th:if="${indexacao.jaIndexado()}">already indexed (nothing was rewritten)</span>
+            <span th:unless="${indexacao.jaIndexado()}" th:text="${'indexed in ' + indexacao.ms() + ' ms'}">ms</span>
+        </p>
+    </th:block>
+
+    <!-- Fragment returned by /buscar and /perguntar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">error</div>
+
+        <th:block th:if="${resposta}">
+            <p class="metricas" th:if="${resposta.reescrita()}">
+                Rewritten question: <em th:text="${resposta.reescrita()}">rewritten</em></p>
+            <h3 class="titulo-saida">Answer with RAG</h3>
+            <p class="metricas">
+                <span th:text="${resposta.comRag().latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${'tokens: ' + (resposta.comRag().tokensPrompt() ?: '?') + ' + '
+                        + (resposta.comRag().tokensResposta() ?: '?')}">tokens</span> ·
+                <span th:text="${resposta.comRag().modelo() ?: ''}">model</span>
+            </p>
+            <div class="texto" th:text="${resposta.comRag().texto()}">text</div>
+
+            <th:block th:if="${resposta.semRag()}">
+                <h3 class="titulo-saida">Answer without RAG (the same model, without context)</h3>
+                <p class="metricas">
+                    <span th:text="${resposta.semRag().latenciaMs()} + ' ms'">0 ms</span> ·
+                    <span th:text="${'tokens: ' + (resposta.semRag().tokensPrompt() ?: '?') + ' + '
+                            + (resposta.semRag().tokensResposta() ?: '?')}">tokens</span>
+                </p>
+                <div class="texto" th:text="${resposta.semRag().texto()}">text</div>
+            </th:block>
+
+            <h3 class="titulo-saida">Prompt that reached the model (with the injected context)</h3>
+            <div class="mensagem" th:each="m : ${resposta.promptAoModelo()}"
+                 th:classappend="${m.papel() == 'SYSTEM'} ? 'papel-system' : 'papel-user'">
+                <span class="papel" th:text="${m.papel()}">USER</span>
+                <div class="texto" th:text="${m.texto()}">text</div>
+            </div>
+        </th:block>
+
+        <th:block th:with="trechos=${resposta != null ? resposta.recuperados() : (busca != null ? busca.trechos() : null)},
+                           filtroInterpretado=${resposta != null ? resposta.filtroInterpretado() : (busca != null ? busca.filtroInterpretado() : null)}">
+            <th:block th:if="${trechos != null}">
+                <h3 class="titulo-saida">Retrieved chunks</h3>
+                <p class="metricas" th:if="${busca}">
+                    <span th:text="${busca.modeloEmbedding()}">model</span> ·
+                    <span th:text="${busca.ms() + ' ms'}">0 ms</span>
+                </p>
+                <p class="metricas" th:if="${filtroInterpretado}">Interpreted filter:
+                    <code th:text="${filtroInterpretado}">filter</code></p>
+                <p class="dica" th:if="${trechos.isEmpty()}">No chunk passed the similarity threshold and the
+                    filter.</p>
+                <div class="chunk" th:each="t : ${trechos}">
+                    <p class="chunk-cabecalho">
+                        <strong th:text="${'#' + t.posicao()}">#1</strong>
+                        <span class="selo" th:if="${t.score()}"
+                              th:text="${'score ' + #numbers.formatDecimal(t.score(), 1, 3)}">score</span>
+                        <span class="selo selo-neutro" th:text="${t.metadados().get('fundo')}">fund</span>
+                        <span class="metricas"
+                              th:text="${'ch. ' + t.metadados().get('capitulo') + ' · ' + t.metadados().get('titulo_capitulo')}">ch</span>
+                    </p>
+                    <div class="texto bloco" th:text="${t.texto()}">text</div>
+                    <details>
+                        <summary>metadata</summary>
+                        <table class="tabela">
+                            <tr th:each="m : ${t.metadados()}"><th th:text="${m.key}">key</th><td th:text="${m.value}">value</td></tr>
+                        </table>
+                    </details>
+                </div>
+            </th:block>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const formIndexar = document.getElementById('form-indexar');
+        const form = document.getElementById('form-rag');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const provedorEmb = document.getElementById('provedorEmb');
+        const modeloEmb = document.getElementById('modeloEmb');
+        const resultado = document.getElementById('resultado');
+        const indexacao = document.getElementById('indexacao');
+        const status = form.querySelector('.js-status');
+
+        const atualizarModelosEmb = () => {
+            const modelos = (provedorEmb.selectedOptions[0]?.dataset.embeddings || '').split(',').filter(Boolean);
+            modeloEmb.replaceChildren(...modelos.map((m) => Object.assign(document.createElement('option'),
+                {value: m, textContent: m})));
+        };
+        provedorEmb.addEventListener('change', atualizarModelosEmb);
+        atualizarModelosEmb();
+
+        const mostrar = (destino, caminho, corpo, aviso, texto) => {
+            aviso.textContent = texto;
+            return fetch(caminho, {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { destino.innerHTML = html; })
+                .catch((erro) => { destino.textContent = String(erro); })
+                .finally(() => { aviso.textContent = ''; });
+        };
+        const embedding = () => {
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedorEmb', provedorEmb.value);
+            corpo.set('modeloEmb', modeloEmb.value);
+            return corpo;
+        };
+
+        formIndexar.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const corpo = new URLSearchParams({provedorEmb: provedorEmb.value, modeloEmb: modeloEmb.value});
+            mostrar(indexacao, '/modulos/rag/indexar', corpo, formIndexar.querySelector('.js-status-indexar'),
+                'generating embeddings…');
+        });
+        document.getElementById('btn-buscar').addEventListener('click', () => {
+            if (!form.reportValidity()) return;
+            mostrar(resultado, '/modulos/rag/buscar', embedding(), status, 'searching…');
+        });
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = embedding();
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            mostrar(resultado, '/modulos/rag/perguntar', corpo, status, 'waiting for the model…');
+        });
+        document.querySelectorAll('.js-pergunta').forEach((b) =>
+            b.addEventListener('click', () => { form.pergunta.value = b.dataset.texto; }));
+        document.querySelectorAll('.js-filtro').forEach((b) =>
+            b.addEventListener('click', () => { form.filtro.value = b.dataset.texto; }));
+    </script>
+</main>
+</body>
+</html>

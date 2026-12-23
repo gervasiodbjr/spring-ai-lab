@@ -1,5 +1,7 @@
 package com.gervasiodbjr.springailab.observabilidade;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
+
 import io.micrometer.common.KeyValue;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
@@ -32,16 +34,18 @@ public class ColetorObservacoes implements ObservationHandler<Observation.Contex
     private final Deque<Span> spans = new ArrayDeque<>();
 
     public enum Tipo {
-        PERGUNTA("pergunta"), CHAT_CLIENT("ChatClient"), ADVISOR("advisor"), MODELO("modelo"), TOOL("tool"), HTTP("HTTP"), OUTRO("outro");
-
-        private final String rotulo;
-
-        Tipo(String rotulo) {
-            this.rotulo = rotulo;
-        }
+        PERGUNTA, CHAT_CLIENT, ADVISOR, MODELO, TOOL, HTTP, OUTRO;
 
         public String rotulo() {
-            return rotulo;
+            return switch (this) {
+                case PERGUNTA -> Idioma.t("pergunta", "question");
+                case CHAT_CLIENT -> "ChatClient";
+                case ADVISOR -> "advisor";
+                case MODELO -> Idioma.t("modelo", "model");
+                case TOOL -> "tool";
+                case HTTP -> "HTTP";
+                case OUTRO -> Idioma.t("outro", "other");
+            };
         }
     }
 

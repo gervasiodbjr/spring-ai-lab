@@ -4,6 +4,7 @@ import com.gervasiodbjr.springailab.agente.AgenteService;
 import com.gervasiodbjr.springailab.agente.AgenteService.Pedido;
 import com.gervasiodbjr.springailab.core.catalogo.ModuloLab;
 import com.gervasiodbjr.springailab.ferramentas.AprovacaoService.Decisao;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,12 +22,19 @@ import java.util.Map;
 @Controller
 class AgenteController {
 
-    private static final List<String> EXEMPLOS = List.of(
-            "Qual a taxa de administração e o prazo de resgate do Lab Multimercado Macro?",
-            "Quanto o cliente C001 tem em cada fundo?",
-            "Aplique R$ 10.000 do cliente C001 no Lab Renda Fixa DI FIF.",
-            "Qual é a cota atual desse fundo?",
-            "Resgate R$ 5.000 do Lab Ações Dividendos para o C002.");
+    /** Exemplos da tela; montados a cada chamada porque o texto depende do idioma da requisição. */
+    private static List<String> exemplos() {
+        return List.of(
+                Idioma.t("Qual a taxa de administração e o prazo de resgate do Lab Multimercado Macro?",
+                        "What is the administration fee and the redemption term of Lab Multimercado Macro?"),
+                Idioma.t("Quanto o cliente C001 tem em cada fundo?",
+                        "How much does client C001 have in each fund?"),
+                Idioma.t("Aplique R$ 10.000 do cliente C001 no Lab Renda Fixa DI FIF.",
+                        "Invest R$ 10,000 of client C001 in Lab Renda Fixa DI FIF."),
+                Idioma.t("Qual é a cota atual desse fundo?", "What is the current unit price of this fund?"),
+                Idioma.t("Resgate R$ 5.000 do Lab Ações Dividendos para o C002.",
+                        "Redeem R$ 5,000 of Lab Ações Dividendos for C002."));
+    }
 
     private final AgenteService service;
 
@@ -37,7 +45,7 @@ class AgenteController {
     @GetMapping("/modulos/agente-final")
     String pagina(Model model) {
         model.addAttribute("modulo", ModuloLab.porSlug("agente-final").orElseThrow());
-        model.addAttribute("exemplos", EXEMPLOS);
+        model.addAttribute("exemplos", exemplos());
         model.addAttribute("ordens", service.ordens());
         return "modulos/agente-final";
     }

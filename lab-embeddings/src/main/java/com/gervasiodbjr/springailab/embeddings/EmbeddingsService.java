@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.embeddings;
 
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.stereotype.Service;
@@ -63,12 +64,15 @@ public class EmbeddingsService {
 
     public Analise analisar(String provedor, String modelo, List<String> frases) {
         if (frases.size() < MIN_FRASES || frases.size() > MAX_FRASES) {
-            throw new IllegalArgumentException("Informe de " + MIN_FRASES + " a " + MAX_FRASES
-                    + " frases, uma por linha (recebi " + frases.size() + ").");
+            throw new IllegalArgumentException(Idioma.t("Informe de " + MIN_FRASES + " a " + MAX_FRASES
+                    + " frases, uma por linha (recebi " + frases.size() + ").",
+                    "Enter " + MIN_FRASES + " to " + MAX_FRASES
+                    + " sentences, one per line (received " + frases.size() + ")."));
         }
         for (String frase : frases) {
             if (frase.length() > MAX_CARACTERES) {
-                throw new IllegalArgumentException("Cada frase pode ter até " + MAX_CARACTERES + " caracteres.");
+                throw new IllegalArgumentException(Idioma.t("Cada frase pode ter até " + MAX_CARACTERES + " caracteres.",
+                        "Each sentence can have up to " + MAX_CARACTERES + " characters."));
             }
         }
         EmbeddingModel embeddings = provedores.embeddingModel(provedor, modelo);
@@ -76,8 +80,10 @@ public class EmbeddingsService {
         EmbeddingResponse resposta = embeddings.embedForResponse(frases);
         long ms = (System.nanoTime() - inicio) / 1_000_000;
         if (resposta.getResults().size() != frases.size()) {
-            throw new IllegalStateException("O modelo devolveu " + resposta.getResults().size()
-                    + " vetores para " + frases.size() + " frases.");
+            throw new IllegalStateException(Idioma.t("O modelo devolveu " + resposta.getResults().size()
+                    + " vetores para " + frases.size() + " frases.",
+                    "The model returned " + resposta.getResults().size()
+                    + " vectors for " + frases.size() + " sentences."));
         }
         List<float[]> vetores = resposta.getResults().stream().map(e -> e.getOutput()).toList();
 

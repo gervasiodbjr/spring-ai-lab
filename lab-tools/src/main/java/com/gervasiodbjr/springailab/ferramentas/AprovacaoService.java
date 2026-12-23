@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.ferramentas;
 
 import com.gervasiodbjr.springailab.chat.RespostaChat;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.ferramentas.GravadorFerramentas.ChamadaFerramenta;
 import com.gervasiodbjr.springailab.ferramentas.LivroDeOrdens.Ordem;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
@@ -54,10 +55,16 @@ public class AprovacaoService {
     static final int MAX_TOKENS = 2048;
     static final Duration VALIDADE = Duration.ofMinutes(30);
 
-    static final String SYSTEM = """
-            Você é o assistente de operações da Lab DTVM, uma administradora de fundos fictícia. Use as ferramentas \
-            para consultar dados e para emitir ou cancelar ordens; não invente números. Se uma ferramenta devolver \
-            um erro ou uma recusa, explique ao usuário o que aconteceu, sem insistir. Responda em português, curto.""";
+    /** Instrução de sistema, em método: o idioma é escolhido por requisição. */
+    static String system() {
+        return Idioma.t("""
+                Você é o assistente de operações da Lab DTVM, uma administradora de fundos fictícia. Use as ferramentas \
+                para consultar dados e para emitir ou cancelar ordens; não invente números. Se uma ferramenta devolver \
+                um erro ou uma recusa, explique ao usuário o que aconteceu, sem insistir. Responda em português, curto.""", """
+                You are the operations assistant of Lab DTVM, a fictitious fund administrator. Use the tools \
+                to query data and to place or cancel orders; do not invent numbers. If a tool returns \
+                an error or a refusal, explain to the user what happened, without insisting. Answer in English, briefly.""");
+    }
 
     private final ProvedoresIA provedores;
     private final LivroDeOrdens livro;
@@ -97,9 +104,9 @@ public class AprovacaoService {
 
     public Resultado iniciar(String provedor, String modelo, Pedido pedido) {
         purgarVencidas();
-        List<Message> conversa = List.of(new SystemMessage(SYSTEM), new UserMessage(pedido.pergunta()));
+        List<Message> conversa = List.of(new SystemMessage(system()), new UserMessage(pedido.pergunta()));
         List<Passo> passos = new ArrayList<>();
-        passos.add(new Passo("pergunta", "Pergunta", pedido.pergunta()));
+        passos.add(new Passo("pergunta", Idioma.t("Pergunta", "Question"), pedido.pergunta()));
         Contexto contexto = new Contexto(pedido.politica());
         return rodar(provedor, modelo, contexto, conversa, passos, null);
     }
@@ -111,7 +118,8 @@ public class AprovacaoService {
     public Resultado decidir(String idPendencia, Map<String, Decisao> decisoes) {
         Pendencia pendencia = idPendencia == null ? null : pendencias.remove(idPendencia);
         if (pendencia == null) {
-            throw new IllegalArgumentException("Pendência não encontrada: já foi decidida ou expirou.");
+            throw new IllegalArgumentException(Idioma.t("Pendência não encontrada: já foi decidida ou expirou.",
+                    "Pending decision not found: it was already decided or expired."));
         }
         List<Passo> passos = new ArrayList<>(pendencia.passos());
         AssistantMessage pausada = pendencia.resposta().getResult().getOutput();
@@ -120,11 +128,11 @@ public class AprovacaoService {
             Decisao decisao = decisoes.get(chave);
             if (decisao != null && decisao.aprovar()) {
                 lista.add(ToolCallDecision.allow(chave));
-                passos.add(new Passo("aprovada", "Você aprovou " + nomeDaChamada(pausada, chave), ""));
+                passos.add(new Passo("aprovada", Idioma.t("Você aprovou ", "You approved ") + nomeDaChamada(pausada, chave), ""));
             } else {
                 String motivo = decisao == null ? "" : decisao.motivo();
                 lista.add(StringUtils.hasText(motivo) ? ToolCallDecision.deny(chave, motivo) : ToolCallDecision.deny(chave));
-                passos.add(new Passo("recusada", "Você recusou " + nomeDaChamada(pausada, chave),
+                passos.add(new Passo("recusada", Idioma.t("Você recusou ", "You declined ") + nomeDaChamada(pausada, chave),
                         StringUtils.hasText(motivo) ? motivo : ToolCallDecision.DEFAULT_DENY_MESSAGE));
             }
         }
@@ -151,7 +159,7 @@ public class AprovacaoService {
 
         List<ChamadaFerramenta> executadas = contexto.gravador().chamadas();
         for (ChamadaFerramenta c : executadas) {
-            passos.add(new Passo(c.ok() ? "executada" : "erro", "Executou " + c.nome(),
+            passos.add(new Passo(c.ok() ? "executada" : "erro", Idioma.t("Executou ", "Executed ") + c.nome(),
                     c.argumentos() + "  →  " + (c.ok() ? c.resultado() : c.erro())));
         }
 
@@ -166,17 +174,19 @@ public class AprovacaoService {
                         aguardando.contains(chaves.get(i))));
             }
             String id = UUID.randomUUID().toString();
-            passos.add(new Passo("pausa", "Pausa: " + chamadas.size() + " chamada(s) à espera de decisão",
-                    "Nada foi executado nesta resposta do modelo."));
+            passos.add(new Passo("pausa", Idioma.t("Pausa: ", "Pause: ") + chamadas.size()
+                    + Idioma.t(" chamada(s) à espera de decisão", " call(s) awaiting a decision"),
+                    Idioma.t("Nada foi executado nesta resposta do modelo.", "Nothing was executed in this model response.")));
             pendencias.put(id, new Pendencia(id, provedor, modelo, contexto.politica(), conversa, resposta, List.copyOf(passos), Instant.now()));
             return new Resultado(id, chamadas, mensagem.getText(), null, List.copyOf(passos), executadas, List.of());
         }
 
         RespostaChat respostaChat = RespostaChat.de(resposta, latencia);
-        passos.add(new Passo("resposta", "Resposta do modelo", respostaChat.texto()));
+        passos.add(new Passo("resposta", Idioma.t("Resposta do modelo", "Model response"), respostaChat.texto()));
         List<String> avisos = new ArrayList<>();
         if (contexto.politica() == Politica.NENHUMA && executadas.stream().anyMatch(c -> "emitirOrdem".equals(c.nome()) || "cancelarOrdem".equals(c.nome()))) {
-            avisos.add("Política NENHUMA: a ferramenta com requiresConfirmation rodou sem aprovação de ninguém.");
+            avisos.add(Idioma.t("Política NENHUMA: a ferramenta com requiresConfirmation rodou sem aprovação de ninguém.",
+                    "Policy NENHUMA: the tool with requiresConfirmation ran without anyone's approval."));
         }
         return new Resultado(null, List.of(), "", respostaChat, List.copyOf(passos), executadas, avisos);
     }
@@ -249,7 +259,7 @@ public class AprovacaoService {
     public record Pedido(String pergunta, Politica politica) {
         public Pedido {
             if (!StringUtils.hasText(pergunta)) {
-                throw new IllegalArgumentException("Escreva um pedido.");
+                throw new IllegalArgumentException(Idioma.t("Escreva um pedido.", "Write a request."));
             }
             politica = politica == null ? Politica.METADATA : politica;
         }

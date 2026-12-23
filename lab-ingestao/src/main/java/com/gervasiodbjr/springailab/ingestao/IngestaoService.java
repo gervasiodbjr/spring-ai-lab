@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.ingestao;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.knuddels.jtokkit.Encodings;
 import com.knuddels.jtokkit.api.Encoding;
 import com.knuddels.jtokkit.api.EncodingType;
@@ -70,8 +71,9 @@ public class IngestaoService {
                     return formato;
                 }
             }
-            throw new IllegalArgumentException("Formato não suportado: ." + extensao
-                    + " (use pdf, docx, html, txt e afins).");
+            throw new IllegalArgumentException(Idioma.t("Formato não suportado: ." + extensao
+                    + " (use pdf, docx, html, txt e afins).",
+                    "Unsupported format: ." + extensao + " (use pdf, docx, html, txt and similar)."));
         }
     }
 
@@ -89,10 +91,12 @@ public class IngestaoService {
 
         public Opcoes {
             if (tamanhoChunk < 10 || tamanhoChunk > 2000) {
-                throw new IllegalArgumentException("O tamanho do chunk deve ficar entre 10 e 2000 tokens.");
+                throw new IllegalArgumentException(Idioma.t("O tamanho do chunk deve ficar entre 10 e 2000 tokens.",
+                        "The chunk size must be between 10 and 2000 tokens."));
             }
             if (sobreposicao < 0 || sobreposicao >= tamanhoChunk) {
-                throw new IllegalArgumentException("A sobreposição deve ser menor que o tamanho do chunk.");
+                throw new IllegalArgumentException(Idioma.t("A sobreposição deve ser menor que o tamanho do chunk.",
+                        "The overlap must be smaller than the chunk size."));
             }
             paginasPorDoc = Math.max(1, paginasPorDoc);
             seletorHtml = seletorHtml == null || seletorHtml.isBlank() ? "body" : seletorHtml.strip();
@@ -105,7 +109,7 @@ public class IngestaoService {
 
     public Resultado ingerir(String nomeArquivo, byte[] conteudo, Opcoes opcoes) {
         if (conteudo == null || conteudo.length == 0) {
-            throw new IllegalArgumentException("O arquivo está vazio.");
+            throw new IllegalArgumentException(Idioma.t("O arquivo está vazio.", "The file is empty."));
         }
         Formato formato = Formato.de(nomeArquivo);
         List<Document> lidos = ler(formato, nomeArquivo, conteudo, opcoes);
@@ -152,7 +156,8 @@ public class IngestaoService {
             };
             List<Document> documentos = leitor.get();
             if (documentos.isEmpty()) {
-                throw new IllegalArgumentException("O leitor não encontrou texto no arquivo.");
+                throw new IllegalArgumentException(Idioma.t("O leitor não encontrou texto no arquivo.",
+                        "The reader found no text in the file."));
             }
             return documentos;
         } catch (IOException e) {

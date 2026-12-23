@@ -2,6 +2,7 @@ package com.gervasiodbjr.springailab.web;
 
 import com.gervasiodbjr.springailab.core.catalogo.ModuloLab;
 import com.gervasiodbjr.springailab.mcp.McpClienteService;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,7 +67,7 @@ class McpClientController {
     String desconectar(@RequestParam String conexao, Model model) {
         try {
             service.desconectar(conexao);
-            model.addAttribute("aviso", "Conexão " + conexao + " encerrada.");
+            model.addAttribute("aviso", Idioma.t("Conexão " + conexao + " encerrada.", "Connection " + conexao + " closed."));
         } catch (RuntimeException e) {
             model.addAttribute("erro", Erros.descrever(e));
         }
