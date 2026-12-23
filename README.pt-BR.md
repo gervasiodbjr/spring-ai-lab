@@ -145,9 +145,7 @@ Abra http://localhost:8080.
 
 A interface está disponível em português (padrão) e em inglês, pelo menu de idioma ou com `?lang=en|pt-BR` na URL.
 
-> **Maven:** o projeto usa o diretório `~/.m2_particular`, não o `~/.m2`. O
-> [.mvn/maven.config](.mvn/maven.config) passa `--settings=~/.m2_particular/settings.xml` a todo `mvn`
-> executado nesta pasta, e esse settings aponta o repositório local para `~/.m2_particular/repository`.
+> **Maven:** para usar um settings próprio ou um repositório local separado, passe `--settings <caminho>/settings.xml` ao `mvn`.
 > Snapshots mudam todo dia: o `-U` força a atualização.
 
 ## MCP (módulos 19 e 20)
