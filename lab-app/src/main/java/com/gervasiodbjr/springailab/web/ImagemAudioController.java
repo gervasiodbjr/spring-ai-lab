@@ -11,6 +11,7 @@ import com.gervasiodbjr.springailab.midia.ImagemAudioService.PedidoImagem;
 import com.gervasiodbjr.springailab.midia.ImagemAudioService.PedidoTranscricao;
 import com.gervasiodbjr.springailab.provedores.CapacidadeMidia;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.openai.OpenAiAudioSpeechOptions;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -148,12 +149,15 @@ class ImagemAudioController {
             return null;
         }
         if (opcoes.isEmpty()) {
-            return "Nenhum provedor do tipo openai ou gemini tem lab.ai.provedores.<id>.midia."
-                   + capacidade.chaveYaml() + " no application.yaml.";
+            return Idioma.t("Nenhum provedor do tipo openai ou gemini tem lab.ai.provedores.<id>.midia.",
+                    "No provider of type openai or gemini has lab.ai.provedores.<id>.midia.")
+                   + capacidade.chaveYaml() + Idioma.t(" no application.yaml.", " in application.yaml.");
         }
-        return "Nenhum provedor com " + capacidade.interfaceSpringAi() + " está disponível: "
+        return Idioma.t("Nenhum provedor com " + capacidade.interfaceSpringAi() + " está disponível: ",
+                "No provider with " + capacidade.interfaceSpringAi() + " is available: ")
                + opcoes.stream().map(o -> o.nome() + " (" + o.indisponivelPorque() + ")").toList()
-               + ". Exporte OPENAI_API_KEY ou GEMINI_API_KEY e reinicie o app.";
+               + Idioma.t(". Exporte OPENAI_API_KEY ou GEMINI_API_KEY e reinicie o app.",
+               ". Export OPENAI_API_KEY or GEMINI_API_KEY and restart the app.");
     }
 
     private static String mensagem(RuntimeException e) {
@@ -162,7 +166,8 @@ class ImagemAudioController {
         }
         String descricao = Erros.descrever(e);
         if (descricao.toLowerCase(Locale.ROOT).contains("must be verified")) {
-            descricao += " — a OpenAI exige verificar a organização antes de liberar os modelos gpt-image.";
+            descricao += Idioma.t(" — a OpenAI exige verificar a organização antes de liberar os modelos gpt-image.",
+                    " — OpenAI requires verifying the organization before unlocking the gpt-image models.");
         }
         return descricao;
     }

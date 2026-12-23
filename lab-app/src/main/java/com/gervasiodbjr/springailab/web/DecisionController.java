@@ -3,6 +3,7 @@ package com.gervasiodbjr.springailab.web;
 import com.gervasiodbjr.springailab.core.catalogo.ModuloLab;
 import com.gervasiodbjr.springailab.decision.TriagemService;
 import com.gervasiodbjr.springailab.decision.TriagemService.Pedido;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,13 +16,22 @@ import java.util.List;
 @Controller
 class DecisionController {
 
-    private static final List<String> TICKETS = List.of(
-            "Pedi o resgate total do fundo Multimercado há 3 dias e o dinheiro não caiu. Preciso dele para pagar uma "
-                    + "dívida que vence amanhã. Se não resolverem hoje vou reclamar na CVM e encerrar minha conta.",
-            "Bom dia! Gostaria de saber como emitir o informe de rendimentos do ano passado. Sem pressa.",
-            "Apareceu uma cobrança de taxa de performance no meu extrato que eu não reconheço. Podem me explicar?",
-            "Não consigo entrar no aplicativo: depois da atualização ele pede um token que nunca chega no meu celular.",
-            "Obrigado pelo atendimento de ontem, tudo certo por aqui.");
+    /** Tickets de exemplo; montados a cada chamada porque o texto depende do idioma da requisição. */
+    private static List<String> tickets() {
+        return List.of(
+                Idioma.t("Pedi o resgate total do fundo Multimercado há 3 dias e o dinheiro não caiu. Preciso dele para pagar uma "
+                        + "dívida que vence amanhã. Se não resolverem hoje vou reclamar na CVM e encerrar minha conta.",
+                        "I requested a full redemption of the Multimarket fund 3 days ago and the money has not arrived. I need it to "
+                        + "pay a debt due tomorrow. If you don't resolve it today I will file a complaint with the CVM and close my account."),
+                Idioma.t("Bom dia! Gostaria de saber como emitir o informe de rendimentos do ano passado. Sem pressa.",
+                        "Good morning! I would like to know how to issue last year's income statement. No rush."),
+                Idioma.t("Apareceu uma cobrança de taxa de performance no meu extrato que eu não reconheço. Podem me explicar?",
+                        "A performance fee charge appeared on my statement that I don't recognize. Can you explain it?"),
+                Idioma.t("Não consigo entrar no aplicativo: depois da atualização ele pede um token que nunca chega no meu celular.",
+                        "I can't log into the app: after the update it asks for a token that never reaches my phone."),
+                Idioma.t("Obrigado pelo atendimento de ontem, tudo certo por aqui.",
+                        "Thank you for yesterday's service, everything is fine here."));
+    }
 
     private final TriagemService service;
 
@@ -32,7 +42,7 @@ class DecisionController {
     @GetMapping("/modulos/decision")
     String pagina(Model model) {
         model.addAttribute("modulo", ModuloLab.porSlug("decision").orElseThrow());
-        model.addAttribute("tickets", TICKETS);
+        model.addAttribute("tickets", tickets());
         return "modulos/decision";
     }
 

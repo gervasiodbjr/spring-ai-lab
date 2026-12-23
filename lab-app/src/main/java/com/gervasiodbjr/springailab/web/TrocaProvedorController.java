@@ -5,6 +5,7 @@ import com.gervasiodbjr.springailab.chat.TrocaProvedorService.OpcoesPortaveis;
 import com.gervasiodbjr.springailab.provedores.ProvedorInfo;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import com.gervasiodbjr.springailab.provedores.TipoProvedor;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -52,9 +53,11 @@ class TrocaProvedorController {
         ProvedorInfo info = provedores.provedor(provedor).orElse(null);
         if (info != null && temperatura != null && !info.aceitaTemperatura()) {
             avisos.add(info.tipo() == TipoProvedor.ANTHROPIC
-                    ? "temperatura não enviada: a API da Anthropic não aceita mais esse parâmetro"
-                    : "temperatura não enviada: " + info.nome() + " está com aceita-temperatura: false no yaml"
-                      + " (modelos de raciocínio só aceitam o valor padrão)");
+                    ? Idioma.t("temperatura não enviada: a API da Anthropic não aceita mais esse parâmetro",
+                            "temperature not sent: the Anthropic API no longer accepts this parameter")
+                    : Idioma.t("temperatura não enviada: " + info.nome() + " está com aceita-temperatura: false no yaml",
+                            "temperature not sent: " + info.nome() + " has aceita-temperatura: false in the yaml")
+                      + Idioma.t(" (modelos de raciocínio só aceitam o valor padrão)", " (reasoning models only accept the default value)"));
         }
         return avisos;
     }

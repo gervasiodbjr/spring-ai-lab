@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.chat;
 
 import com.gervasiodbjr.springailab.chat.GravadorChatModel.Chamada;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.provedores.ProvedorInfo;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import com.gervasiodbjr.springailab.provedores.TipoProvedor;
@@ -51,20 +52,28 @@ public class MultimodalService {
 
     public Execucao perguntar(String provedor, String modelo, Pedido pedido) {
         if (pedido.anexos().isEmpty()) {
-            throw new IllegalArgumentException("Escolha uma imagem de exemplo ou envie um arquivo.");
+            throw new IllegalArgumentException(Idioma.t("Escolha uma imagem de exemplo ou envie um arquivo.",
+                    "Choose a sample image or upload a file."));
         }
         if (pedido.anexos().size() > MAX_ANEXOS) {
-            throw new IllegalArgumentException("No máximo " + MAX_ANEXOS + " arquivos por pergunta.");
+            throw new IllegalArgumentException(Idioma.t("No máximo " + MAX_ANEXOS + " arquivos por pergunta.",
+                    "At most " + MAX_ANEXOS + " files per question."));
         }
         List<String> avisos = new ArrayList<>();
         TipoProvedor tipo = provedores.provedor(provedor).map(ProvedorInfo::tipo).orElse(null);
         if (tipo == TipoProvedor.OLLAMA) {
             if (pedido.anexos().stream().anyMatch(a -> !a.imagem())) {
-                throw new IllegalArgumentException("O Ollama só recebe imagens: o OllamaChatModel manda toda mídia "
-                        + "na lista images. Para PDF, use OpenAI, Anthropic ou Gemini.");
+                throw new IllegalArgumentException(Idioma.t(
+                        "O Ollama só recebe imagens: o OllamaChatModel manda toda mídia "
+                        + "na lista images. Para PDF, use OpenAI, Anthropic ou Gemini.",
+                        "Ollama only accepts images: OllamaChatModel sends all media "
+                        + "in the images list. For PDF, use OpenAI, Anthropic or Gemini."));
             }
-            avisos.add("No Ollama, o modelo precisa ter visão (ex.: qwen2.5vl, gemma3, llama3.2-vision). "
-                       + "Um modelo só de texto ignora a imagem ou devolve erro.");
+            avisos.add(Idioma.t(
+                    "No Ollama, o modelo precisa ter visão (ex.: qwen2.5vl, gemma3, llama3.2-vision). "
+                    + "Um modelo só de texto ignora a imagem ou devolve erro.",
+                    "On Ollama, the model must have vision (e.g.: qwen2.5vl, gemma3, llama3.2-vision). "
+                    + "A text-only model ignores the image or returns an error."));
         }
 
         Media[] midias = pedido.anexos().stream().map(Anexo::media).toArray(Media[]::new);
@@ -111,7 +120,7 @@ public class MultimodalService {
         String papel = mensagem.getMessageType().name();
         List<ParteEnviada> partes = new ArrayList<>();
         if (!(mensagem instanceof AbstractMessage comPartes)) {      // getParts() é de AbstractMessage
-            partes.add(new ParteEnviada(papel, "texto", mensagem.getText()));
+            partes.add(new ParteEnviada(papel, Idioma.t("texto", "text"), mensagem.getText()));
             return partes;
         }
         for (MessagePart parte : comPartes.getParts()) {
@@ -142,17 +151,20 @@ public class MultimodalService {
     }
 
     public enum Modo {
-        TEXTO("Texto livre — .content()"),
-        COMPROVANTE("ComprovanteTransferencia — .entity(...)");
+        TEXTO("Texto livre — .content()", "Free text — .content()"),
+        COMPROVANTE("ComprovanteTransferencia — .entity(...)", "ComprovanteTransferencia (transfer receipt) — .entity(...)");
 
-        private final String descricao;
+        private final String descricaoPortugues;
+        private final String descricaoIngles;
 
-        Modo(String descricao) {
-            this.descricao = descricao;
+        Modo(String descricaoPortugues, String descricaoIngles) {
+            this.descricaoPortugues = descricaoPortugues;
+            this.descricaoIngles = descricaoIngles;
         }
 
+        /** Texto escolhido em tempo de chamada (não na constante do enum). */
         public String descricao() {
-            return descricao;
+            return Idioma.t(descricaoPortugues, descricaoIngles);
         }
 
         public static Modo de(String nome) {
@@ -169,10 +181,11 @@ public class MultimodalService {
         public static Anexo de(String nome, byte[] bytes) {
             MimeType tipo = detectar(bytes);
             if (tipo == null) {
-                throw new IllegalArgumentException("Formato não aceito: " + nome
-                        + ". Envie PNG, JPEG, GIF, WebP ou PDF.");
+                throw new IllegalArgumentException(Idioma.t("Formato não aceito: " + nome
+                        + ". Envie PNG, JPEG, GIF, WebP ou PDF.",
+                        "Unsupported format: " + nome + ". Send PNG, JPEG, GIF, WebP or PDF."));
             }
-            return new Anexo(nome == null || nome.isBlank() ? "arquivo" : nome, tipo, bytes);
+            return new Anexo(nome == null || nome.isBlank() ? Idioma.t("arquivo", "file") : nome, tipo, bytes);
         }
 
         boolean imagem() {
@@ -197,7 +210,8 @@ public class MultimodalService {
 
     public record Pedido(String pergunta, List<Anexo> anexos, Modo modo) {
         public Pedido {
-            pergunta = pergunta == null || pergunta.isBlank() ? "Descreva esta imagem." : pergunta.strip();
+            pergunta = pergunta == null || pergunta.isBlank()
+                    ? Idioma.t("Descreva esta imagem.", "Describe this image.") : pergunta.strip();
             anexos = anexos == null ? List.of() : List.copyOf(anexos);
             modo = modo == null ? Modo.TEXTO : modo;
         }

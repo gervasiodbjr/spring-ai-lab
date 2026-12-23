@@ -3,6 +3,7 @@ package com.gervasiodbjr.springailab.guardrails;
 import com.gervasiodbjr.springailab.chat.GravadorChatModel;
 import com.gervasiodbjr.springailab.guardrails.GuardrailsAdvisors.Guarda;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.GuardrailRefusalException;
@@ -59,6 +60,15 @@ public class GuardrailsService {
             Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Responda em português, em até 3 \
             frases, e nunca peça dados pessoais.""";
 
+    static final String SYSTEM_EN = """
+            You are the assistant of Lab DTVM, a fictitious fund administrator. Answer in English, in up to 3 \
+            sentences, and never ask for personal data.""";
+
+    /** O prompt de sistema no idioma da requisição (montado na hora, nunca em campo estático). */
+    static String sistema() {
+        return Idioma.t(SYSTEM, SYSTEM_EN);
+    }
+
     private final ProvedoresIA provedores;
 
     public GuardrailsService(ProvedoresIA provedores) {
@@ -77,7 +87,7 @@ public class GuardrailsService {
 
     public Moderacao moderar(String provedor, String modelo, String texto) {
         if (!StringUtils.hasText(texto)) {
-            throw new IllegalArgumentException("Escreva o texto a moderar.");
+            throw new IllegalArgumentException(Idioma.t("Escreva o texto a moderar.", "Write the text to moderate."));
         }
         return moderar(provedores.moderationModel(provedor, modelo), modelo, texto);
     }
@@ -88,7 +98,8 @@ public class GuardrailsService {
         long ms = (System.nanoTime() - inicio) / 1_000_000;
         if (resposta.getResult() == null || resposta.getResult().getOutput() == null
                 || resposta.getResult().getOutput().getResults().isEmpty()) {
-            throw new IllegalStateException("O provedor não devolveu resultado de moderação.");
+            throw new IllegalStateException(Idioma.t("O provedor não devolveu resultado de moderação.",
+                    "The provider returned no moderation result."));
         }
         ModerationResult resultado = resposta.getResult().getOutput().getResults().getFirst();
         Categories c = resultado.getCategories();
@@ -126,7 +137,7 @@ public class GuardrailsService {
                          boolean promessas, boolean estruturada) {
         public Config {
             if (!StringUtils.hasText(pergunta)) {
-                throw new IllegalArgumentException("Escreva a pergunta.");
+                throw new IllegalArgumentException(Idioma.t("Escreva a pergunta.", "Write the question."));
             }
             palavrasSensiveis = palavrasSensiveis == null ? List.of() : palavrasSensiveis.stream()
                     .map(String::strip).filter(p -> !p.isEmpty()).toList();
@@ -154,7 +165,8 @@ public class GuardrailsService {
         List<org.springframework.ai.chat.client.advisor.api.Advisor> advisors = new ArrayList<>();
         if (config.palavras() && !config.palavrasSensiveis().isEmpty()) {
             advisors.add(SafeGuardAdvisor.builder().sensitiveWords(config.palavrasSensiveis())
-                    .failureResponse("Não posso ajudar com esse assunto. Posso tirar dúvidas sobre os fundos da Lab DTVM.")
+                    .failureResponse(Idioma.t("Não posso ajudar com esse assunto. Posso tirar dúvidas sobre os fundos da Lab DTVM.",
+                            "I can't help with this topic. I can answer questions about the Lab DTVM funds."))
                     .order(GuardrailsAdvisors.ORDEM_SAFEGUARD).build());
         }
         if (config.mascararCpf()) {
@@ -166,7 +178,7 @@ public class GuardrailsService {
 
         ChatClient cliente = ChatClient.builder(gravador).defaultAdvisors(advisors).build();
         var spec = cliente.prompt()
-                .messages(new SystemMessage(SYSTEM), new UserMessage(config.pergunta()))
+                .messages(new SystemMessage(sistema()), new UserMessage(config.pergunta()))
                 .options(opcoes);
 
         long inicio = System.nanoTime();
@@ -194,9 +206,11 @@ public class GuardrailsService {
         if (config.palavras() && !config.palavrasSensiveis().isEmpty()) {
             String palavra = GuardrailsAdvisors.palavraEm(config.pergunta(), config.palavrasSensiveis());
             passos.add(palavra == null
-                    ? new Passo("SafeGuardAdvisor", Guarda.ENTRADA, "passou", "nenhuma palavra da lista na pergunta")
+                    ? new Passo("SafeGuardAdvisor", Guarda.ENTRADA, "passou",
+                    Idioma.t("nenhuma palavra da lista na pergunta", "no word from the list in the question"))
                     : new Passo("SafeGuardAdvisor", Guarda.ENTRADA, "bloqueou",
-                    "a palavra \"" + palavra + "\" está na lista: o modelo nem foi chamado"));
+                    Idioma.t("a palavra \"" + palavra + "\" está na lista: o modelo nem foi chamado",
+                            "the word \"" + palavra + "\" is on the list: the model was not even called")));
         }
         registros.stream().sorted(Comparator.comparingInt(Guarda::ordem))
                 .forEach(g -> passos.add(new Passo(g.nome(), g.tipo(), g.acao(), g.detalhe())));
@@ -236,19 +250,22 @@ public class GuardrailsService {
                             double multiplicador) {
         public Simulacao {
             if (!StringUtils.hasText(pergunta)) {
-                throw new IllegalArgumentException("Escreva a pergunta.");
+                throw new IllegalArgumentException(Idioma.t("Escreva a pergunta.", "Write the question."));
             }
             if (falhas < 0 || falhas > 10) {
-                throw new IllegalArgumentException("As falhas simuladas ficam entre 0 e 10.");
+                throw new IllegalArgumentException(Idioma.t("As falhas simuladas ficam entre 0 e 10.",
+                        "Simulated failures must be between 0 and 10."));
             }
             if (tentativas < 1 || tentativas > MAX_TENTATIVAS) {
-                throw new IllegalArgumentException("As tentativas ficam entre 1 e " + MAX_TENTATIVAS + ".");
+                throw new IllegalArgumentException(Idioma.t("As tentativas ficam entre 1 e " + MAX_TENTATIVAS + ".",
+                        "Attempts must be between 1 and " + MAX_TENTATIVAS + "."));
             }
             if (esperaMs < 0 || esperaMs > MAX_ESPERA_MS) {
-                throw new IllegalArgumentException("A espera inicial fica entre 0 e " + MAX_ESPERA_MS + " ms.");
+                throw new IllegalArgumentException(Idioma.t("A espera inicial fica entre 0 e " + MAX_ESPERA_MS + " ms.",
+                        "The initial wait must be between 0 and " + MAX_ESPERA_MS + " ms."));
             }
             if (multiplicador < 1 || multiplicador > 5) {
-                throw new IllegalArgumentException("O multiplicador fica entre 1 e 5.");
+                throw new IllegalArgumentException(Idioma.t("O multiplicador fica entre 1 e 5.", "The multiplier must be between 1 and 5."));
             }
         }
     }
@@ -286,9 +303,9 @@ public class GuardrailsService {
             int n = numero.incrementAndGet();
             long quando = (System.nanoTime() - inicio) / 1_000_000;
             try {
-                String resposta = cliente.prompt().messages(new SystemMessage(SYSTEM), new UserMessage(simulacao.pergunta()))
+                String resposta = cliente.prompt().messages(new SystemMessage(sistema()), new UserMessage(simulacao.pergunta()))
                         .options(opcoes).call().content();
-                tentativas.add(new Tentativa(n, quando, false, "respondeu"));
+                tentativas.add(new Tentativa(n, quando, false, Idioma.t("respondeu", "responded")));
                 return resposta == null ? "" : resposta;
             } catch (RuntimeException e) {
                 tentativas.add(new Tentativa(n, quando, true, descrever(e)));
@@ -327,8 +344,10 @@ public class GuardrailsService {
         public ChatResponse call(org.springframework.ai.chat.prompt.Prompt prompt) {
             if (restantes.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
                 throw tipo == TipoFalha.TRANSITORIA
-                        ? new TransientAiException("503 - provedor indisponível (falha simulada)")
-                        : new NonTransientAiException("401 - chave inválida (falha simulada)");
+                        ? new TransientAiException(Idioma.t("503 - provedor indisponível (falha simulada)",
+                                "503 - provider unavailable (simulated failure)"))
+                        : new NonTransientAiException(Idioma.t("401 - chave inválida (falha simulada)",
+                                "401 - invalid key (simulated failure)"));
             }
             return real.call(prompt);
         }
@@ -354,7 +373,7 @@ public class GuardrailsService {
 
     /** Só para a tela listar as promessas que o guardrail de saída reconhece. */
     public static List<String> promessasProibidas() {
-        return GuardrailsAdvisors.PROMESSAS;
+        return Idioma.ingles() ? GuardrailsAdvisors.PROMESSAS_EN : GuardrailsAdvisors.PROMESSAS;
     }
 
     static List<String> separar(String linhas) {

@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.provedores;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.decision.DecisionModel;
 import org.springframework.ai.ollama.OllamaDecisionModel;
 import org.springframework.ai.ollama.api.OllamaApi;
@@ -20,8 +21,8 @@ class FabricaDecisao {
         return switch (provedor.tipo()) {
             case OPENAI -> openAi(provedor, modelo);
             case OLLAMA -> ollama(provedor, modelo);
-            default -> throw new IllegalArgumentException("O Lab não tem DecisionModel para o tipo "
-                    + provedor.tipo() + ".");
+            default -> throw new IllegalArgumentException(Idioma.t("O Lab não tem DecisionModel para o tipo ",
+                    "The Lab has no DecisionModel for the type ") + provedor.tipo() + ".");
         };
     }
 

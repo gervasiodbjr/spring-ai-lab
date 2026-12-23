@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.mcp;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.ferramentas.GravadorFerramentas;
 import com.gervasiodbjr.springailab.ferramentas.GravadorFerramentas.ChamadaFerramenta;
 import com.gervasiodbjr.springailab.mcp.LabMcpProperties.Conexao;
@@ -49,10 +50,15 @@ public class McpClienteService implements SmartLifecycle {
 
     static final int MAX_TOKENS = 2048;
 
-    static final String SYSTEM = """
-            Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Use as ferramentas \
-            disponíveis para buscar os dados: não invente. Se nenhuma ferramenta resolver, diga isso. \
-            Responda em português, de forma curta.""";
+    /** O prompt de sistema da conversa; método, não constante, para resolver o idioma da requisição. */
+    static String system() {
+        return Idioma.t("""
+                Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Use as ferramentas \
+                disponíveis para buscar os dados: não invente. Se nenhuma ferramenta resolver, diga isso. \
+                Responda em português, de forma curta.""", """
+                You are the assistant of Lab DTVM, a fictitious fund administrator. Use the available tools to fetch \
+                the data: do not invent. If no tool solves it, say so. Answer in English, briefly.""");
+    }
 
     private final LabMcpProperties propriedades;
     private final ProvedoresIA provedores;
@@ -126,7 +132,8 @@ public class McpClienteService implements SmartLifecycle {
                 ? client.listPrompts().prompts().stream()
                         .map(p -> new PromptInfo(p.name(), p.description(), p.arguments() == null ? List.of()
                                 : p.arguments().stream().map(a -> a.name()
-                                        + (Boolean.TRUE.equals(a.required()) ? " (obrigatório)" : "")).toList()))
+                                        + (Boolean.TRUE.equals(a.required())
+                                                ? Idioma.t(" (obrigatório)", " (required)") : "")).toList()))
                         .toList()
                 : List.of();
         return new Inspecao(info(id), servidor == null ? "?" : servidor.name(),
@@ -145,7 +152,7 @@ public class McpClienteService implements SmartLifecycle {
     /** {@code tools/call} direto, sem modelo: é o que o Spring AI faz por baixo quando o modelo pede a ferramenta. */
     public ResultadoFerramenta chamarFerramenta(String id, String ferramenta, String argumentosJson) {
         if (!StringUtils.hasText(ferramenta)) {
-            throw new IllegalArgumentException("Escolha a ferramenta.");
+            throw new IllegalArgumentException(Idioma.t("Escolha a ferramenta.", "Choose the tool."));
         }
         Map<String, Object> argumentos = argumentos(argumentosJson);
         long inicio = System.nanoTime();
@@ -204,19 +211,20 @@ public class McpClienteService implements SmartLifecycle {
      */
     public Conversa conversar(String provedor, String modelo, String id, String pergunta, Set<String> permitidas) {
         if (!StringUtils.hasText(pergunta)) {
-            throw new IllegalArgumentException("Escreva a pergunta.");
+            throw new IllegalArgumentException(Idioma.t("Escreva a pergunta.", "Write the question."));
         }
         GravadorFerramentas gravador = new GravadorFerramentas();
         List<String> avisos = new ArrayList<>();
 
         List<ToolCallback> callbacks = ferramentas(id, permitidas).stream().map(gravador::embrulhar).toList();
         if (callbacks.isEmpty()) {
-            avisos.add("Nenhuma ferramenta registrada: o modelo respondeu só com o que sabe.");
+            avisos.add(Idioma.t("Nenhuma ferramenta registrada: o modelo respondeu só com o que sabe.",
+                    "No tool registered: the model answered only with what it knows."));
         }
 
         long inicio = System.nanoTime();
         var spec = provedores.chatClientBuilder(provedor, modelo).build().prompt()
-                .system(SYSTEM)
+                .system(system())
                 .user(pergunta)
                 .options(provedores.opcoes(provedor, null, MAX_TOKENS));
         if (!callbacks.isEmpty()) {
@@ -227,8 +235,10 @@ public class McpClienteService implements SmartLifecycle {
 
         List<ChamadaFerramenta> chamadas = gravador.chamadas();
         if (!callbacks.isEmpty() && chamadas.isEmpty()) {
-            avisos.add("O modelo não chamou nenhuma ferramenta. Modelos pequenos às vezes ignoram as tools; tente um "
-                    + "modelo maior ou pergunte de forma mais direta.");
+            avisos.add(Idioma.t("O modelo não chamou nenhuma ferramenta. Modelos pequenos às vezes ignoram as tools; tente um "
+                    + "modelo maior ou pergunte de forma mais direta.",
+                    "The model did not call any tool. Small models sometimes ignore tools; try a larger model or ask "
+                    + "more directly."));
         }
         String texto = resposta == null || resposta.getResult() == null ? ""
                 : String.valueOf(resposta.getResult().getOutput().getText());
@@ -265,7 +275,8 @@ public class McpClienteService implements SmartLifecycle {
     private McpSyncClient abrir(String id) {
         Conexao conexao = conexao(id);
         if (!conexao.disponivel()) {
-            throw new IllegalStateException("Conexão " + id + " indisponível: " + conexao.motivoIndisponivel());
+            throw new IllegalStateException(Idioma.t("Conexão ", "Connection ") + id
+                    + Idioma.t(" indisponível: ", " unavailable: ") + conexao.motivoIndisponivel());
         }
         McpSyncClient existente = abertos.get(id);
         if (existente != null) {
@@ -285,8 +296,8 @@ public class McpClienteService implements SmartLifecycle {
                 client.initialize();
             } catch (RuntimeException e) {
                 client.close();
-                throw new IllegalStateException("Não foi possível conectar a " + id + " (" + destino(conexao)
-                        + "): " + e.getMessage(), e);
+                throw new IllegalStateException(Idioma.t("Não foi possível conectar a ", "Could not connect to ") + id
+                        + " (" + destino(conexao) + "): " + e.getMessage(), e);
             }
             abertos.put(id, client);
             return client;
@@ -297,7 +308,8 @@ public class McpClienteService implements SmartLifecycle {
         return switch (conexao.tipo()) {
             case STDIO -> {
                 if (!StringUtils.hasText(conexao.comando())) {
-                    throw new IllegalStateException("Conexão stdio sem comando em lab.mcp.conexoes.*.comando.");
+                    throw new IllegalStateException(Idioma.t("Conexão stdio sem comando em lab.mcp.conexoes.*.comando.",
+                            "stdio connection without a command in lab.mcp.conexoes.*.comando."));
                 }
                 ServerParameters parametros = ServerParameters.builder(conexao.comando())
                         .args(conexao.args()).env(conexao.env()).build();
@@ -322,7 +334,8 @@ public class McpClienteService implements SmartLifecycle {
     private Conexao conexao(String id) {
         Conexao conexao = id == null ? null : propriedades.conexoes().get(id);
         if (conexao == null) {
-            throw new IllegalArgumentException("Conexão não configurada em lab.mcp.conexoes: " + id);
+            throw new IllegalArgumentException(Idioma.t("Conexão não configurada em lab.mcp.conexoes: ",
+                    "Connection not configured in lab.mcp.conexoes: ") + id);
         }
         return conexao;
     }
@@ -348,8 +361,9 @@ public class McpClienteService implements SmartLifecycle {
             return McpJsonDefaults.getMapper().readValue(json, new io.modelcontextprotocol.json.TypeRef<>() {
             });
         } catch (Exception e) {
-            throw new IllegalArgumentException("Os argumentos precisam ser um objeto JSON, por exemplo "
-                    + "{\"fundo\": \"Multimercado\"}.");
+            throw new IllegalArgumentException(Idioma.t("Os argumentos precisam ser um objeto JSON, por exemplo "
+                    + "{\"fundo\": \"Multimercado\"}.",
+                    "The arguments must be a JSON object, for example {\"fundo\": \"Multimercado\"}."));
         }
     }
 }

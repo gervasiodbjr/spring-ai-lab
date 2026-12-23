@@ -4,6 +4,7 @@ import com.gervasiodbjr.springailab.cache.CacheSemanticoService;
 import com.gervasiodbjr.springailab.cache.CacheSemanticoService.Backend;
 import com.gervasiodbjr.springailab.cache.CacheSemanticoService.Pedido;
 import com.gervasiodbjr.springailab.core.catalogo.ModuloLab;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,12 +21,20 @@ import java.util.List;
 class CacheSemanticoController {
 
     /** Pares (pergunta, reformulação, outro assunto) com o vocabulário do corpus do Lab. */
-    private static final List<String> PERGUNTAS = List.of(
-            "Qual é a taxa de administração do fundo de renda fixa DI?",
-            "Me diga a taxa de administração cobrada pelo fundo de renda fixa DI.",
-            "Em quantos dias recebo o resgate do fundo de ações?",
-            "Quanto tempo leva para cair o dinheiro do resgate do fundo de ações?",
-            "O fundo multimercado cobra taxa de performance?");
+    /** Perguntas de exemplo; montadas a cada chamada porque o texto depende do idioma da requisição. */
+    private static List<String> perguntas() {
+        return List.of(
+                Idioma.t("Qual é a taxa de administração do fundo de renda fixa DI?",
+                        "What is the administration fee of the fixed income DI fund?"),
+                Idioma.t("Me diga a taxa de administração cobrada pelo fundo de renda fixa DI.",
+                        "Tell me the administration fee charged by the fixed income DI fund."),
+                Idioma.t("Em quantos dias recebo o resgate do fundo de ações?",
+                        "In how many days do I receive the redemption from the equity fund?"),
+                Idioma.t("Quanto tempo leva para cair o dinheiro do resgate do fundo de ações?",
+                        "How long does it take for the redemption money from the equity fund to arrive?"),
+                Idioma.t("O fundo multimercado cobra taxa de performance?",
+                        "Does the multimarket fund charge a performance fee?"));
+    }
 
     private final CacheSemanticoService service;
 
@@ -36,7 +45,7 @@ class CacheSemanticoController {
     @GetMapping("/modulos/cache-semantico")
     String pagina(Model model) {
         model.addAttribute("modulo", ModuloLab.porSlug("cache-semantico").orElseThrow());
-        model.addAttribute("perguntas", PERGUNTAS);
+        model.addAttribute("perguntas", perguntas());
         model.addAttribute("redisEndereco", service.redisEndereco());
         model.addAttribute("redisProblema", service.statusRedis());
         return "modulos/cache-semantico";

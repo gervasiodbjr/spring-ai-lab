@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.mcp;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
 
@@ -47,11 +48,11 @@ public record LabMcpProperties(Map<String, Conexao> conexoes) {
 
         public String motivoIndisponivel() {
             if (Boolean.FALSE.equals(habilitado)) {
-                return "desabilitada no yaml";
+                return Idioma.t("desabilitada no yaml", "disabled in the yaml");
             }
             for (Map.Entry<String, String> variavel : env.entrySet()) {
                 if (!StringUtils.hasText(variavel.getValue())) {
-                    return "falta a variável " + variavel.getKey();
+                    return Idioma.t("falta a variável ", "missing variable ") + variavel.getKey();
                 }
             }
             return null;

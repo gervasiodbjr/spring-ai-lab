@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Many tools · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 2 · Tools and state</p>
+    <h1>7 · Many tools <span class="selo-novo">2.x</span></h1>
+    <p class="lead"><strong>Tool Search</strong>: with dozens of tools, sending all of them in every round spends tokens and
+        confuses the model. The <code>ToolSearchToolCallingAdvisor</code> indexes the catalog and sends the model only one tool,
+        the <code>toolSearchTool</code>; the model searches by keywords and only the tools found enter the next round. Here
+        there are <strong>51 tools</strong>. Run with search, with all of them, or in both modes to compare the tokens.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <div hidden class="js-exemplo" th:each="e : ${exemplos}" th:attr="data-id=${e.id()}">
+                <textarea class="js-pergunta" th:text="${e.pergunta()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+            </div>
+
+            <form id="form-busca">
+                <div class="linha-opcoes">
+                    <label class="campo">Example
+                        <select id="exemplo">
+                            <option th:each="e : ${exemplos}" th:value="${e.id()}" th:text="${e.titulo()}">example</option>
+                        </select>
+                    </label>
+                    <label class="campo">Mode
+                        <select name="modo">
+                            <option value="BUSCA">Tool Search (ToolSearchToolCallingAdvisor)</option>
+                            <option value="TODAS">All tools (ToolCallingAdvisor)</option>
+                            <option value="COMPARAR">Compare both (2 calls)</option>
+                        </select>
+                    </label>
+                    <label class="campo">Search index
+                        <select name="indice">
+                            <option th:each="i : ${indices}" th:value="${i.name()}"
+                                    th:text="${i.name() == 'REGEX' ? 'RegexToolIndex (no dependencies)' : 'LuceneToolIndex (relevance)'}">REGEX</option>
+                        </select>
+                    </label>
+                </div>
+                <p class="dica js-explicacao-atual"></p>
+
+                <label class="campo">Question
+                    <textarea name="pergunta" rows="2" required></textarea>
+                </label>
+
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="submit">Ask</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+
+            <details>
+                <summary>The catalog: 51 tools in 8 categories (3 real, in bold, and 48 fictitious)</summary>
+                <div class="catalogo-tools">
+                    <ul>
+                        <li th:each="t : ${catalogo}">
+                            <span th:class="${t.real()} ? 'real'" th:text="${t.nome()}">nome</span>
+                            <span class="legenda" th:text="${'· ' + t.categoria()}">categoria</span>
+                        </li>
+                    </ul>
+                </div>
+            </details>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-tools: BuscaFerramentasService
+ToolIndex indice = new RegexToolIndex();              // or new LuceneToolIndex() (needs lucene-core)
+
+var advisor = ToolSearchToolCallingAdvisor.builder()   // replaces the default ToolCallingAdvisor
+        .toolIndex(indice)
+        .maxResults(5)                                  // tools returned per search
+        .build();
+
+ChatClient client = ChatClient.builder(chatModel)
+        .defaultToolCallbacks(todasAs51)                // indexed, but NOT sent to the output model
+        .defaultAdvisors(advisor)
+        .build();
+
+String resposta = client.prompt()
+        .user("Qual o valor da cota do Lab Renda Fixa DI FIF?")
+        // the advisor keeps the tools discovered per session: the id is required
+        .advisors(a -> a.param(MemoryAdvisor.CONVERSATION_ID, "sessao-42"))
+        .call().content();
+
+// To see the searches: a ToolIndex decorator (GravadorBuscas) that records query and result
+ToolIndex gravador = new GravadorBuscas(indice);
+// To see the rounds: a ChatModel decorator (GravadorChatModel), as in module 4
+// On each call, prompt.getOptions() (ToolCallingChatOptions) lists the tools the model received</code></pre>
+            <ul>
+                <li><strong>The cycle:</strong> round 1, the model sees only <code>toolSearchTool</code> and asks for a search
+                    (<code>query</code>); the index returns up to <code>maxResults</code> tools; round 2, the advisor sends
+                    <code>toolSearchTool</code> + the ones found; the model calls the one that fits; round 3, text. There are more
+                    trips to the provider than with all tools, but each one with a much smaller prompt.</li>
+                <li><strong>When it pays off:</strong> the fixed cost of the definitions grows with the number of tools. With 51
+                    (and long descriptions), each round's prompt is much smaller; with 5 tools, the extra search round usually costs
+                    more than it saves. Use <em>Compare</em> and check.</li>
+                <li><strong>Indexes:</strong> <code>RegexToolIndex</code> matches the search words against the name and the
+                    description (the name weighs more), with no dependencies. <code>LuceneToolIndex</code> scores by relevance
+                    (<code>lucene-core</code> is optional in the module and must be declared). There are also
+                    <code>VectorToolIndex</code> (embeddings, needs a VectorStore) and <code>DecisionToolIndex</code> (module 17).</li>
+                <li><strong>Model choice:</strong> the model has to formulate a good search. Small models sometimes do not use the
+                    <code>toolSearchTool</code>, or search with words that do not appear in the descriptions (the search is lexical,
+                    not semantic, in the regex and Lucene indexes). Write the descriptions with the terms the user would use.</li>
+                <li>Test: <code>BuscaFerramentasServiceTest</code> checks that the 1st round carries only <code>toolSearchTool</code>,
+                    that the search returns the right tool in both indexes and that the "all" mode sends all 51.</li>
+            </ul>
+            <p>Files: <code>lab-tools/.../BuscaFerramentasService.java</code>, <code>CatalogoFerramentas.java</code>,
+                <code>GravadorBuscas.java</code>, <code>ExemplosBusca.java</code> and
+                <code>lab-app/.../web/BuscaFerramentasController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>New in 2.x: Tool Search started as a community project (<code>org.springaicommunity:tool-search-tool</code>,
+                    for 1.1.x) and now belongs to Spring AI, in the <code>spring-ai-tool-search-advisor</code> and
+                    <code>spring-ai-tool-search-tool</code> modules (packages <code>org.springframework.ai.chat.client.advisor.toolsearch</code>
+                    and <code>org.springframework.ai.tool.toolsearch</code>).</li>
+                <li>It is an advisor that <em>extends</em> the 2.x <code>ToolCallingAdvisor</code>: the tool loop moved from the
+                    <code>ChatModel</code> to an advisor, so you can swap or observe it in the stack. In 1.x, execution stayed inside
+                    the <code>ChatModel</code>, with no extension point.</li>
+                <li>With Spring Boot, the starter <code>spring-ai-starter-tool-search-advisor</code> and the property
+                    <code>spring.ai.chat.client.tool-search-advisor.enabled=true</code> enable the advisor; the Lab assembles the
+                    advisor by hand because it creates a <code>ChatClient</code> per request.</li>
+                <li>In this snapshot (2.1.1-SNAPSHOT), the <code>spring-ai-tool-search-tool-lucene</code> artifact listed in the BOM
+                    is not published: the <code>LuceneToolIndex</code> comes in <code>spring-ai-tool-search-tool</code> and only asks
+                    for <code>lucene-core</code> (9.12.3) on the classpath.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /enviar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${execucoes}">
+            <table class="tabela comparacao-tokens" th:if="${comparacao}">
+                <tr><th>Mode</th><th>Rounds</th><th>Prompt tokens (sum)</th><th>Tools in the 1st round</th><th>Time</th></tr>
+                <tr th:each="x : ${execucoes}">
+                    <td th:text="${x.modo().name() == 'BUSCA' ? 'Tool Search' : 'All tools'}">modo</td>
+                    <td th:text="${x.rodadas().size()}">3</td>
+                    <td th:text="${x.tokensPromptTotal()}">0</td>
+                    <td th:text="${x.rodadas().isEmpty() ? '?' : x.rodadas().get(0).ferramentasEnviadas().size()}">1</td>
+                    <td th:text="${x.resposta().latenciaMs() + ' ms'}">0 ms</td>
+                </tr>
+            </table>
+            <p class="metricas" th:if="${comparacao and execucoes[1].tokensPromptTotal() > 0}"
+               th:text="${'With Tool Search, the summed prompt was ' + (100 - (execucoes[0].tokensPromptTotal() * 100 / execucoes[1].tokensPromptTotal()))
+                   + '% smaller (negative = larger) than with all tools, for this question and this model.'}">economia</p>
+
+            <div class="execucao" th:each="x : ${execucoes}" th:classappend="${x.modo().name() == 'BUSCA'} ? 'busca'">
+                <h3 th:text="${x.modo().name() == 'BUSCA' ? 'Tool Search (' + x.indice().name() + ')' : 'All tools, in every round'}">modo</h3>
+                <ul class="avisos" th:if="${!x.avisos().isEmpty()}">
+                    <li th:each="a : ${x.avisos()}" th:text="${a}">aviso</li>
+                </ul>
+
+                <h4 class="titulo-saida">Rounds (each trip to the model)</h4>
+                <table class="tabela">
+                    <tr><th>#</th><th>Tools sent</th><th>The model asked for</th><th>Tokens (prompt + response)</th><th>Time</th></tr>
+                    <tr th:each="r : ${x.rodadas()}">
+                        <td th:text="${r.numero()}">1</td>
+                        <td>
+                            <span th:text="${r.ferramentasEnviadas().size() + ' of ' + x.totalFerramentas()}">1 of 51</span>
+                            <div class="chips" th:if="${r.ferramentasEnviadas().size() <= 8}">
+                                <span class="chip" th:each="n : ${r.ferramentasEnviadas()}" th:text="${n}">nome</span>
+                            </div>
+                        </td>
+                        <td><div class="chips"><span class="chip pedida" th:each="n : ${r.ferramentasPedidas()}" th:text="${n}">nome</span></div>
+                            <span th:if="${r.ferramentasPedidas().isEmpty()}" class="legenda">final text</span></td>
+                        <td th:text="${(r.tokensPrompt() ?: '?') + ' + ' + (r.tokensResposta() ?: '?')}">0 + 0</td>
+                        <td th:text="${r.latenciaMs() + ' ms'}">0 ms</td>
+                    </tr>
+                </table>
+
+                <th:block th:if="${x.modo().name() == 'BUSCA'}">
+                    <h4 class="titulo-saida" th:text="${'Searches on toolSearchTool (' + x.buscas().size() + ')'}">Searches</h4>
+                    <p class="dica" th:if="${x.buscas().isEmpty()}">The model did not search.</p>
+                    <div th:each="b : ${x.buscas()}" class="mensagem papel-user">
+                        <span class="papel" th:text="${'query: &quot;' + b.consulta() + '&quot; · ' + b.tempoMs() + ' ms'}">query</span>
+                        <div class="chips">
+                            <span class="chip achada" th:each="e : ${b.encontradas()}"
+                                  th:text="${e.nome() + (e.pontuacao() != null ? ' (' + #numbers.formatDecimal(e.pontuacao(), 1, 2) + ')' : '')}">nome</span>
+                            <span class="legenda" th:if="${b.encontradas().isEmpty()}">no tool found</span>
+                        </div>
+                    </div>
+                </th:block>
+
+                <h4 class="titulo-saida" th:text="${'Tools executed (' + x.chamadas().size() + ')'}">Executed</h4>
+                <ol class="timeline" th:if="${!x.chamadas().isEmpty()}">
+                    <li th:each="c : ${x.chamadas()}" th:classappend="${c.ok()} ? '' : 'com-erro'">
+                        <span class="nome" th:text="${c.nome()}">nome</span>
+                        <span class="tempo" th:text="${c.duracaoMs() + ' ms'}">0 ms</span>
+                        <pre th:text="${c.argumentos()}">{}</pre>
+                        <pre th:text="${c.ok()} ? ${c.resultado()} : ${c.erro()}">resultado</pre>
+                    </li>
+                </ol>
+
+                <h4 class="titulo-saida">Response</h4>
+                <p class="metricas" th:with="resposta=${x.resposta()}"
+                   th:text="${resposta.modelo() ?: ''} + (${resposta.motivoFim()} ? ' · finish: ' + ${resposta.motivoFim()} : '')">modelo</p>
+                <div class="texto" th:text="${x.resposta().texto()}">texto</div>
+            </div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-busca');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        const carregarExemplo = (id) => {
+            const e = document.querySelector(`.js-exemplo[data-id="${id}"]`);
+            form.pergunta.value = e.querySelector('.js-pergunta').value;
+            document.querySelector('.js-explicacao-atual').textContent = e.querySelector('.js-explicacao').textContent;
+            resultado.textContent = '—';
+        };
+
+        document.getElementById('exemplo').addEventListener('change', (ev) => carregarExemplo(ev.target.value));
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            status.textContent = 'waiting for the model (several rounds)…';
+            fetch('/modulos/tool-search/enviar', {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+
+        carregarExemplo(document.getElementById('exemplo').value);
+    </script>
+</main>
+</body>
+</html>

@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.midia;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.provedores.CapacidadeMidia;
 import com.gervasiodbjr.springailab.provedores.ProvedorInfo;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
@@ -86,7 +87,7 @@ public class ImagemAudioService {
 
     public ImagemGerada gerarImagem(String provedor, String modelo, PedidoImagem pedido) {
         if (!StringUtils.hasText(pedido.prompt())) {
-            throw new IllegalArgumentException("Descreva a imagem.");
+            throw new IllegalArgumentException(Idioma.t("Descreva a imagem.", "Describe the image."));
         }
         String nomeModelo = provedores.modeloMidiaEfetivo(CapacidadeMidia.IMAGEM, provedor, modelo);
         List<String> avisos = new ArrayList<>();
@@ -99,8 +100,10 @@ public class ImagemAudioService {
                 .call(new ImagePrompt(pedido.prompt(), opcoes));
         long latenciaMs = (System.nanoTime() - inicio) / 1_000_000;
         if (resposta.getResults().isEmpty()) {
-            avisos.add("O provedor não devolveu imagem: o pedido pode ter sido barrado pelo filtro de segurança, ou o "
-                       + "modelo respondeu só com texto.");
+            avisos.add(Idioma.t("O provedor não devolveu imagem: o pedido pode ter sido barrado pelo filtro de segurança, ou o "
+                       + "modelo respondeu só com texto.",
+                    "The provider returned no image: the request may have been blocked by the safety filter, or the "
+                       + "model replied with text only."));
         }
 
         List<ImagemResultado> imagens = new ArrayList<>();
@@ -134,7 +137,8 @@ public class ImagemAudioService {
             // DALL·E devolve URL (expira em 1h) por padrão; os gpt-image sempre devolvem base64 e recusam o campo.
             opcoes.responseFormat("b64_json");
             if ("dall-e-3".equals(nomeModelo) && pedido.quantidade() > 1) {
-                avisos.add("O dall-e-3 só gera 1 imagem por chamada (n=1).");
+                avisos.add(Idioma.t("O dall-e-3 só gera 1 imagem por chamada (n=1).",
+                        "dall-e-3 only generates 1 image per call (n=1)."));
             }
         }
         return opcoes.build();
@@ -152,15 +156,20 @@ public class ImagemAudioService {
         if (pedido.largura() != null && pedido.altura() != null) {
             String proporcao = proporcao(pedido.largura(), pedido.altura());
             opcoes.aspectRatio(proporcao);
-            avisos.add("O Gemini não recebe largura × altura: " + pedido.largura() + "x" + pedido.altura()
-                       + " foi enviado como aspectRatio " + proporcao + ".");
+            avisos.add(Idioma.t("O Gemini não recebe largura × altura: ", "Gemini does not take width × height: ")
+                       + pedido.largura() + "x" + pedido.altura()
+                       + Idioma.t(" foi enviado como aspectRatio ", " was sent as aspectRatio ") + proporcao + ".");
         }
         if (StringUtils.hasText(pedido.qualidade())) {
-            avisos.add("O Gemini não tem qualidade (" + pedido.qualidade() + "): ela não foi enviada.");
+            avisos.add(Idioma.t("O Gemini não tem qualidade (", "Gemini has no quality setting (")
+                       + pedido.qualidade()
+                       + Idioma.t("): ela não foi enviada.", "): it was not sent."));
         }
         if (pedido.quantidade() > 1) {
-            avisos.add("n = " + pedido.quantidade() + " foi enviado como candidateCount; nem todo modelo de imagem do "
-                       + "Gemini aceita mais de um candidato.");
+            avisos.add(Idioma.t("n = " + pedido.quantidade() + " foi enviado como candidateCount; nem todo modelo de imagem do "
+                       + "Gemini aceita mais de um candidato.",
+                    "n = " + pedido.quantidade() + " was sent as candidateCount; not every Gemini image model accepts "
+                       + "more than one candidate."));
         }
         return opcoes.build();
     }
@@ -197,11 +206,13 @@ public class ImagemAudioService {
 
     public FalaGerada falar(String provedor, String modelo, PedidoFala pedido) {
         if (!StringUtils.hasText(pedido.texto())) {
-            throw new IllegalArgumentException("Escreva o texto a ser falado.");
+            throw new IllegalArgumentException(Idioma.t("Escreva o texto a ser falado.", "Write the text to be spoken."));
         }
         if (pedido.texto().length() > MAX_CARACTERES_FALA) {
-            throw new IllegalArgumentException("O texto tem " + pedido.texto().length() + " caracteres; o limite do "
-                    + "Lab (o da OpenAI) é " + MAX_CARACTERES_FALA + ".");
+            throw new IllegalArgumentException(Idioma.t("O texto tem " + pedido.texto().length() + " caracteres; o limite do "
+                    + "Lab (o da OpenAI) é " + MAX_CARACTERES_FALA + ".",
+                    "The text has " + pedido.texto().length() + " characters; the Lab limit (OpenAI's) is "
+                    + MAX_CARACTERES_FALA + "."));
         }
         String nomeModelo = provedores.modeloMidiaEfetivo(CapacidadeMidia.FALA, provedor, modelo);
         List<String> avisos = new ArrayList<>();
@@ -236,11 +247,13 @@ public class ImagemAudioService {
         }
         long latenciaMs = (System.nanoTime() - inicio) / 1_000_000;
         if (audio.length == 0) {
-            throw new IllegalStateException("O provedor não devolveu áudio.");
+            throw new IllegalStateException(Idioma.t("O provedor não devolveu áudio.", "The provider returned no audio."));
         }
         if (gemini && pedido.streaming()) {
-            avisos.add("A API do Gemini-TTS não tem streaming: o stream() do GoogleGenAiTextToSpeechModel chama o "
-                       + "call() e devolve o áudio inteiro num pedaço só.");
+            avisos.add(Idioma.t("A API do Gemini-TTS não tem streaming: o stream() do GoogleGenAiTextToSpeechModel chama o "
+                       + "call() e devolve o áudio inteiro num pedaço só.",
+                    "The Gemini-TTS API has no streaming: GoogleGenAiTextToSpeechModel's stream() calls call() and "
+                       + "returns the whole audio in a single chunk."));
         }
         return new FalaGerada(audio, formato.mimeType(), formato.extensao(), nomeModelo,
                 latenciaMs, pedacos, primeiroPedacoMs, pedido.texto().length(), avisos);
@@ -253,11 +266,13 @@ public class ImagemAudioService {
                 .responseFormat(pedido.formato().valor())
                 .speed(pedido.velocidade());
         if (VOZES_GEMINI.contains(pedido.voz())) {
-            avisos.add(pedido.voz() + " é uma voz do Gemini: a OpenAI deve recusar. Escolha uma voz da OpenAI.");
+            avisos.add(pedido.voz() + Idioma.t(" é uma voz do Gemini: a OpenAI deve recusar. Escolha uma voz da OpenAI.",
+                    " is a Gemini voice: OpenAI should refuse it. Choose an OpenAI voice."));
         }
         if (StringUtils.hasText(pedido.instrucoes())) {
             if (nomeModelo.startsWith("tts-1")) {
-                avisos.add("tts-1 e tts-1-hd não aceitam instruções: elas não foram enviadas.");
+                avisos.add(Idioma.t("tts-1 e tts-1-hd não aceitam instruções: elas não foram enviadas.",
+                        "tts-1 and tts-1-hd do not accept instructions: they were not sent."));
             } else {
                 opcoes.instructions(pedido.instrucoes());
             }
@@ -275,8 +290,9 @@ public class ImagemAudioService {
     private static TextToSpeechOptions opcoesFalaGemini(String nomeModelo, PedidoFala pedido, List<String> avisos) {
         String voz = pedido.voz();
         if (!VOZES_GEMINI.contains(voz)) {
-            avisos.add("A voz " + voz + " não existe no Gemini: foi usada a " + GoogleGenAiAudioSpeechOptions.DEFAULT_VOICE
-                       + ".");
+            avisos.add(Idioma.t("A voz " + voz + " não existe no Gemini: foi usada a ",
+                    "The voice " + voz + " does not exist in Gemini: the ") + GoogleGenAiAudioSpeechOptions.DEFAULT_VOICE
+                       + Idioma.t(".", " voice was used."));
             voz = GoogleGenAiAudioSpeechOptions.DEFAULT_VOICE;
         }
         GoogleGenAiAudioSpeechOptions.Builder opcoes = GoogleGenAiAudioSpeechOptions.builder()
@@ -286,18 +302,24 @@ public class ImagemAudioService {
         if (StringUtils.hasText(pedido.instrucoes())) {
             opcoes.stylePrompt(pedido.instrucoes());
             if (!nomeModelo.startsWith("gemini-2.5")) {
-                avisos.add("O Spring AI envia \"instruções: texto\" num só campo. Na chamada real de 17/12/2026, o "
+                avisos.add(Idioma.t("O Spring AI envia \"instruções: texto\" num só campo. Na chamada real de 17/12/2026, o "
                            + "gemini-3.8-flash-tts leu as instruções em voz alta; o gemini-2.5-flash-preview-tts as "
-                           + "seguiu. Confira o áudio.");
+                           + "seguiu. Confira o áudio.",
+                        "Spring AI sends \"instructions: text\" in a single field. In the real call of 17/12/2026, "
+                           + "gemini-3.8-flash-tts read the instructions aloud; gemini-2.5-flash-preview-tts followed "
+                           + "them. Check the audio."));
             }
         }
         if (pedido.formato() != FormatoAudio.WAV) {
-            avisos.add("O Gemini só devolve WAV (PCM 24 kHz, 16 bits, mono): " + pedido.formato().valor()
-                       + " foi ignorado.");
+            avisos.add(Idioma.t("O Gemini só devolve WAV (PCM 24 kHz, 16 bits, mono): ",
+                    "Gemini only returns WAV (PCM 24 kHz, 16-bit, mono): ") + pedido.formato().valor()
+                       + Idioma.t(" foi ignorado.", " was ignored."));
         }
         if (pedido.velocidade() != 1.0) {
-            avisos.add("O Gemini não tem velocidade: " + pedido.velocidade() + " foi ignorada (peça o ritmo nas "
-                       + "instruções).");
+            avisos.add(Idioma.t("O Gemini não tem velocidade: " + pedido.velocidade() + " foi ignorada (peça o ritmo nas "
+                       + "instruções).",
+                    "Gemini has no speed setting: " + pedido.velocidade() + " was ignored (ask for the pace in the "
+                       + "instructions)."));
         }
         return opcoes.build();
     }
@@ -307,13 +329,15 @@ public class ImagemAudioService {
     public Transcricao transcrever(String provedor, String modelo, PedidoTranscricao pedido) {
         Audio audio = pedido.audio();
         if (audio == null) {
-            throw new IllegalArgumentException("Envie ou grave um áudio.");
+            throw new IllegalArgumentException(Idioma.t("Envie ou grave um áudio.", "Upload or record an audio."));
         }
         boolean gemini = tipo(provedor) == TipoProvedor.GEMINI;
         int limite = gemini ? MAX_BYTES_AUDIO_GEMINI : MAX_BYTES_AUDIO;
         if (audio.bytes().length > limite) {
-            throw new IllegalArgumentException("O áudio tem " + tamanho(audio.bytes().length) + "; o limite "
-                    + (gemini ? "do Gemini (dados inline) é 20 MB." : "da OpenAI é 25 MB."));
+            throw new IllegalArgumentException(Idioma.t("O áudio tem " + tamanho(audio.bytes().length) + "; o limite ",
+                    "The audio is " + tamanho(audio.bytes().length) + "; the limit ")
+                    + (gemini ? Idioma.t("do Gemini (dados inline) é 20 MB.", "of Gemini (inline data) is 20 MB.")
+                              : Idioma.t("da OpenAI é 25 MB.", "of OpenAI is 25 MB.")));
         }
         String nomeModelo = provedores.modeloMidiaEfetivo(CapacidadeMidia.TRANSCRICAO, provedor, modelo);
         List<String> avisos = new ArrayList<>();
@@ -345,8 +369,11 @@ public class ImagemAudioService {
                                                                      List<String> avisos) {
         FormatoTranscricao formato = pedido.formato();
         if (formato.soWhisper() && !nomeModelo.startsWith("whisper")) {
-            avisos.add(formato.descricao() + " só existe no whisper-1; os gpt-4o-*-transcribe aceitam text e json. "
-                       + "Espere um erro 400 do provedor.");
+            avisos.add(formato.descricao()
+                       + Idioma.t(" só existe no whisper-1; os gpt-4o-*-transcribe aceitam text e json. "
+                               + "Espere um erro 400 do provedor.",
+                            " exists only in whisper-1; the gpt-4o-*-transcribe models accept text and json. "
+                               + "Expect a 400 error from the provider."));
         }
         OpenAiAudioTranscriptionOptions.Builder opcoes = OpenAiAudioTranscriptionOptions.builder()
                 .model(nomeModelo)                          // idem: o padrão (whisper-1) sobrescreveria
@@ -384,11 +411,14 @@ public class ImagemAudioService {
             opcoes.temperature(pedido.temperatura().floatValue());
         }
         if (pedido.formato() != FormatoTranscricao.TEXT) {
-            avisos.add("O Gemini devolve só o texto: o formato " + pedido.formato().descricao() + " foi ignorado.");
+            avisos.add(Idioma.t("O Gemini devolve só o texto: o formato ", "Gemini returns text only: the format ")
+                       + pedido.formato().descricao() + Idioma.t(" foi ignorado.", " was ignored."));
         }
         if ("webm".equals(audio.formato()) || "m4a".equals(audio.formato())) {
-            avisos.add("O Gemini documenta WAV, MP3, AIFF, AAC, OGG e FLAC; " + audio.formato()
-                       + " (audio/" + audio.formato() + ") pode ser recusado.");
+            avisos.add(Idioma.t("O Gemini documenta WAV, MP3, AIFF, AAC, OGG e FLAC; ",
+                    "Gemini documents WAV, MP3, AIFF, AAC, OGG and FLAC; ") + audio.formato()
+                       + " (audio/" + audio.formato() + ")"
+                       + Idioma.t(" pode ser recusado.", " may be refused."));
         }
         return opcoes.build();
     }
@@ -512,25 +542,29 @@ public class ImagemAudioService {
         }
     }
 
+    /** {@code descricao} e {@code descricaoEn}: o rótulo em português e em inglês (o enum não avalia o idioma). */
     public enum FormatoTranscricao {
-        TEXT("text — só o texto", AudioResponseFormat.TEXT, false),
-        JSON("json — {\"text\": …}", AudioResponseFormat.JSON, false),
-        VERBOSE_JSON("verbose_json — idioma, duração e segmentos", AudioResponseFormat.VERBOSE_JSON, true),
-        SRT("srt — legenda com tempos", AudioResponseFormat.SRT, true),
-        VTT("vtt — legenda WebVTT", AudioResponseFormat.VTT, true);
+        TEXT("text — só o texto", "text — text only", AudioResponseFormat.TEXT, false),
+        JSON("json — {\"text\": …}", "json — {\"text\": …}", AudioResponseFormat.JSON, false),
+        VERBOSE_JSON("verbose_json — idioma, duração e segmentos", "verbose_json — language, duration and segments",
+                AudioResponseFormat.VERBOSE_JSON, true),
+        SRT("srt — legenda com tempos", "srt — subtitles with timings", AudioResponseFormat.SRT, true),
+        VTT("vtt — legenda WebVTT", "vtt — WebVTT subtitles", AudioResponseFormat.VTT, true);
 
         private final String descricao;
+        private final String descricaoEn;
         private final AudioResponseFormat formatoOpenAi;
         private final boolean soWhisper;
 
-        FormatoTranscricao(String descricao, AudioResponseFormat formatoOpenAi, boolean soWhisper) {
+        FormatoTranscricao(String descricao, String descricaoEn, AudioResponseFormat formatoOpenAi, boolean soWhisper) {
             this.descricao = descricao;
+            this.descricaoEn = descricaoEn;
             this.formatoOpenAi = formatoOpenAi;
             this.soWhisper = soWhisper;
         }
 
         public String descricao() {
-            return descricao;
+            return Idioma.t(descricao, descricaoEn);
         }
 
         AudioResponseFormat formatoOpenAi() {
@@ -559,8 +593,9 @@ public class ImagemAudioService {
         public static Audio de(String nome, byte[] bytes) {
             String formato = detectar(bytes);
             if (formato == null) {
-                throw new IllegalArgumentException("Formato de áudio não reconhecido: " + nome
-                        + ". Envie MP3, WAV, OGG/Opus, WebM, FLAC ou M4A.");
+                throw new IllegalArgumentException(Idioma.t("Formato de áudio não reconhecido: ", "Audio format not recognized: ")
+                        + nome + Idioma.t(". Envie MP3, WAV, OGG/Opus, WebM, FLAC ou M4A.",
+                                ". Upload MP3, WAV, OGG/Opus, WebM, FLAC or M4A."));
             }
             String base = StringUtils.hasText(nome) ? StringUtils.stripFilenameExtension(nome) : "audio";
             return new Audio(base + "." + formato, formato, bytes);

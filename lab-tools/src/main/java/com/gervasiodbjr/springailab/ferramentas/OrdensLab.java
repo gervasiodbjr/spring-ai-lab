@@ -4,6 +4,7 @@ import com.gervasiodbjr.springailab.core.dominio.Cliente;
 import com.gervasiodbjr.springailab.core.dominio.DadosSinteticos;
 import com.gervasiodbjr.springailab.core.dominio.Fundo;
 import com.gervasiodbjr.springailab.core.dominio.Posicao;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.ferramentas.LivroDeOrdens.Ordem;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -37,18 +38,23 @@ public class OrdensLab {
         Fundo alvo = fundo(fundo);
         String tipoNormalizado = tipo == null ? "" : tipo.strip().toUpperCase(Locale.ROOT);
         if (!tipoNormalizado.equals("APLICACAO") && !tipoNormalizado.equals("RESGATE")) {
-            throw new IllegalArgumentException("Tipo inválido: " + tipo + ". Use APLICACAO ou RESGATE.");
+            throw new IllegalArgumentException(Idioma.t("Tipo inválido: " + tipo + ". Use APLICACAO ou RESGATE.",
+                    "Invalid type: " + tipo + ". Use APLICACAO or RESGATE."));
         }
         if (valor == null || valor.signum() <= 0) {
-            throw new IllegalArgumentException("O valor deve ser maior que zero.");
+            throw new IllegalArgumentException(Idioma.t("O valor deve ser maior que zero.",
+                    "The amount must be greater than zero."));
         }
         if (tipoNormalizado.equals("RESGATE")) {
             BigDecimal saldo = DadosSinteticos.posicoesDoCliente(cliente.codigo()).stream()
                     .filter(p -> p.cnpjFundo().equals(alvo.cnpj())).map(Posicao::quantidadeCotas)
                     .map(cotas -> cotas.multiply(alvo.valorCota())).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (saldo.compareTo(valor) < 0) {
-                throw new IllegalArgumentException("Saldo insuficiente: " + cliente.nome() + " tem R$ "
-                        + saldo.setScale(2, java.math.RoundingMode.HALF_EVEN) + " em " + alvo.nome() + ".");
+                throw new IllegalArgumentException(Idioma.t(
+                        "Saldo insuficiente: " + cliente.nome() + " tem R$ "
+                        + saldo.setScale(2, java.math.RoundingMode.HALF_EVEN) + " em " + alvo.nome() + ".",
+                        "Insufficient balance: " + cliente.nome() + " has R$ "
+                        + saldo.setScale(2, java.math.RoundingMode.HALF_EVEN) + " in " + alvo.nome() + "."));
             }
         }
         return livro.registrar(cliente.codigo(), alvo.cnpj(), alvo.nome(), tipoNormalizado, valor);
@@ -62,13 +68,15 @@ public class OrdensLab {
 
     @Tool(name = "consultarOrdem", description = "Consulta o status de uma ordem pelo número (ORD-0001, por exemplo).")
     public Ordem consultarOrdem(@ToolParam(description = "Número da ordem") String numero) {
-        return livro.buscar(numero).orElseThrow(() -> new IllegalArgumentException("Ordem não encontrada: " + numero));
+        return livro.buscar(numero).orElseThrow(() -> new IllegalArgumentException(
+                Idioma.t("Ordem não encontrada: " + numero, "Order not found: " + numero)));
     }
 
     private static Cliente cliente(String codigo) {
         String chave = codigo == null ? "" : codigo.strip().toUpperCase(Locale.ROOT);
         return DadosSinteticos.CLIENTES.stream().filter(c -> c.codigo().equals(chave)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Cliente não encontrado: " + codigo));
+                .orElseThrow(() -> new IllegalArgumentException(Idioma.t("Cliente não encontrado: " + codigo,
+                        "Client not found: " + codigo)));
     }
 
     private static Fundo fundo(String texto) {
@@ -76,6 +84,7 @@ public class OrdensLab {
         return DadosSinteticos.FUNDOS.stream()
                 .filter(f -> f.cnpj().equals(texto == null ? "" : texto.strip()) || f.nome().toLowerCase(Locale.ROOT).contains(chave))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Fundo não encontrado: " + texto));
+                .orElseThrow(() -> new IllegalArgumentException(Idioma.t("Fundo não encontrado: " + texto,
+                        "Fund not found: " + texto)));
     }
 }

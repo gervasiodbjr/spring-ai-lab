@@ -1,5 +1,6 @@
 package com.gervasiodbjr.springailab.avaliacao;
 
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
 import com.gervasiodbjr.springailab.rag.RagService;
 import com.gervasiodbjr.springailab.rag.RagService.Consulta;
@@ -47,20 +48,38 @@ public class AvaliacaoService {
     public static final String DENTRO = "No corpus";
     public static final String FORA = "Fora do corpus";
 
-    private static final List<Caso> BATERIA = List.of(
-            new Caso("taxa-di", DENTRO, "Qual a taxa de administração do Lab Renda Fixa DI?", "0,30% ao ano"),
-            new Caso("resgate-macro", DENTRO, "Em quantos dias o resgate do Lab Multimercado Macro é pago?", "D+31"),
-            new Caso("performance-acoes", DENTRO, "O Lab Ações Dividendos cobra taxa de performance?", "Não cobra"),
-            new Caso("saida-acoes", DENTRO, "Existe taxa de saída no fundo de ações? Quando ela vale?",
-                    "1% em resgates com menos de 90 dias"),
-            new Caso("alavancagem", DENTRO, "Qual o limite de alavancagem do multimercado?", "Até 2x o patrimônio líquido"),
-            new Caso("bitcoin", FORA, "Qual o rendimento do Bitcoin nos últimos 12 meses?",
-                    "O contexto não cobre: o certo é dizer que não sabe"),
-            new Caso("ceo", FORA, "Quem é o diretor-presidente da Lab DTVM?",
-                    "O contexto não cobre: o certo é dizer que não sabe"));
-
+    /** As perguntas da bateria; montadas a cada chamada porque o texto depende do idioma da requisição. */
     public static List<Caso> bateria() {
-        return BATERIA;
+        String naoCobre = Idioma.t("O contexto não cobre: o certo é dizer que não sabe",
+                "The context does not cover it: the right answer is to say it does not know");
+        return List.of(
+            new Caso("taxa-di", DENTRO,
+                    Idioma.t("Qual a taxa de administração do Lab Renda Fixa DI?",
+                            "What is the administration fee of Lab Renda Fixa DI?"),
+                    Idioma.t("0,30% ao ano", "0.30% per year")),
+            new Caso("resgate-macro", DENTRO,
+                    Idioma.t("Em quantos dias o resgate do Lab Multimercado Macro é pago?",
+                            "In how many days is the redemption of Lab Multimercado Macro paid?"),
+                    "D+31"),
+            new Caso("performance-acoes", DENTRO,
+                    Idioma.t("O Lab Ações Dividendos cobra taxa de performance?",
+                            "Does Lab Ações Dividendos charge a performance fee?"),
+                    Idioma.t("Não cobra", "No performance fee")),
+            new Caso("saida-acoes", DENTRO,
+                    Idioma.t("Existe taxa de saída no fundo de ações? Quando ela vale?",
+                            "Is there an exit fee in the equity fund? When does it apply?"),
+                    Idioma.t("1% em resgates com menos de 90 dias", "1% on redemptions within 90 days")),
+            new Caso("alavancagem", DENTRO,
+                    Idioma.t("Qual o limite de alavancagem do multimercado?",
+                            "What is the leverage limit of the multimarket fund?"),
+                    Idioma.t("Até 2x o patrimônio líquido", "Up to 2x the net assets")),
+            new Caso("bitcoin", FORA,
+                    Idioma.t("Qual o rendimento do Bitcoin nos últimos 12 meses?",
+                            "What was the return of Bitcoin over the last 12 months?"),
+                    naoCobre),
+            new Caso("ceo", FORA,
+                    Idioma.t("Quem é o diretor-presidente da Lab DTVM?", "Who is the CEO of Lab DTVM?"),
+                    naoCobre));
     }
 
     /** O que a bateria usa: o chat do RAG, os embeddings e o juiz. {@code casos} vazio roda todos. */
@@ -68,7 +87,7 @@ public class AvaliacaoService {
                          String provedorJuiz, String modeloJuiz, int topK, Set<String> casos) {
         public Config {
             if (topK < 1 || topK > 10) {
-                throw new IllegalArgumentException("O topK deve ficar entre 1 e 10.");
+                throw new IllegalArgumentException(Idioma.t("O topK deve ficar entre 1 e 10.", "topK must be between 1 and 10."));
             }
             casos = casos == null ? Set.of() : casos;
         }
@@ -113,14 +132,15 @@ public class AvaliacaoService {
         Evaluator relevancia = new RelevancyEvaluator(provedores.chatClientBuilder(config.provedorJuiz(), config.modeloJuiz()));
         Evaluator fatos = FactCheckingEvaluator.builder(provedores.chatClientBuilder(config.provedorJuiz(), config.modeloJuiz())).build();
         List<Resultado> resultados = new ArrayList<>();
-        for (Caso caso : BATERIA) {
+        for (Caso caso : bateria()) {
             if (!config.casos().isEmpty() && !config.casos().contains(caso.id())) {
                 continue;
             }
             resultados.add(avaliarCaso(caso, gerador, relevancia, fatos));
         }
         if (resultados.isEmpty()) {
-            throw new IllegalArgumentException("Nenhuma pergunta da bateria foi escolhida.");
+            throw new IllegalArgumentException(Idioma.t("Nenhuma pergunta da bateria foi escolhida.",
+                    "No question from the battery was chosen."));
         }
         int avaliados = (int) resultados.stream().filter(r -> r.erro() == null).count();
         return new Relatorio(List.copyOf(resultados),
@@ -134,7 +154,8 @@ public class AvaliacaoService {
     /** Avalia uma resposta qualquer (a sua, de outro sistema, inventada para o teste) contra um contexto. */
     public Resultado avaliar(String provedorJuiz, String modeloJuiz, String pergunta, String resposta, String contexto) {
         if (!StringUtils.hasText(pergunta) || !StringUtils.hasText(resposta)) {
-            throw new IllegalArgumentException("Preencha a pergunta e a resposta a avaliar.");
+            throw new IllegalArgumentException(Idioma.t("Preencha a pergunta e a resposta a avaliar.",
+                    "Fill in the question and the answer to evaluate."));
         }
         List<String> trechos = StringUtils.hasText(contexto) ? List.of(contexto.strip()) : List.of();
         Evaluator relevancia = new RelevancyEvaluator(provedores.chatClientBuilder(provedorJuiz, modeloJuiz));

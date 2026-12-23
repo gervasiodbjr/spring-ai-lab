@@ -85,7 +85,7 @@ List&lt;Message&gt; historico = sessoes.getActiveMessages(sessaoId);            
 List&lt;Trecho&gt; trechos = rag.buscar(provEmb, modEmb, new Consulta(msg, 3, 0, null)).trechos();   // RAG (12)
 
 List&lt;Message&gt; conversa = new ArrayList&lt;&gt;();
-conversa.add(new SystemMessage(SYSTEM + trechos));
+conversa.add(new SystemMessage(system() + trechos));
 conversa.addAll(historico);
 conversa.add(new UserMessage(msg));
 

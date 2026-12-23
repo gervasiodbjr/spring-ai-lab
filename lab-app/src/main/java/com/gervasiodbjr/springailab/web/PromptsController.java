@@ -5,6 +5,7 @@ import com.gervasiodbjr.springailab.chat.PromptsService;
 import com.gervasiodbjr.springailab.chat.PromptsService.Delimitador;
 import com.gervasiodbjr.springailab.chat.PromptsService.Pedido;
 import com.gervasiodbjr.springailab.core.catalogo.ModuloLab;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +43,7 @@ class PromptsController {
         try {
             model.addAttribute("renderizacao", service.renderizar(pedido(campos)));
         } catch (RuntimeException e) {
-            model.addAttribute("erro", "Template inválido — " + erroDeTemplate(e));
+            model.addAttribute("erro", Idioma.t("Template inválido — ", "Invalid template — ") + erroDeTemplate(e));
         }
         return "modulos/prompts :: resultado";
     }
@@ -53,7 +54,8 @@ class PromptsController {
         try {
             model.addAttribute("renderizacao", service.renderizar(pedido));
         } catch (RuntimeException e) {
-            model.addAttribute("erro", "Template inválido, nada foi enviado — " + erroDeTemplate(e));
+            model.addAttribute("erro", Idioma.t("Template inválido, nada foi enviado — ", "Invalid template, nothing was sent — ")
+                    + erroDeTemplate(e));
             return "modulos/prompts :: resultado";
         }
         try {
@@ -73,8 +75,10 @@ class PromptsController {
     private static String erroDeTemplate(RuntimeException e) {
         String mensagem = Erros.descrever(e);
         if (mensagem.startsWith("STException")) {
-            return "o StringTemplate não conseguiu ler o template (o detalhe vai para o log do app). "
-                   + "Se ele tem chaves de JSON, troque o delimitador para < >.";
+            return Idioma.t("o StringTemplate não conseguiu ler o template (o detalhe vai para o log do app). "
+                   + "Se ele tem chaves de JSON, troque o delimitador para < >.",
+                   "StringTemplate could not read the template (the details go to the app log). "
+                   + "If it has JSON braces, switch the delimiter to < >.");
         }
         return mensagem;
     }

@@ -1,6 +1,8 @@
 spring:
   application:
     name: spring-ai-lab
+  messages:
+    fallback-to-system-locale: false
   threads:
     virtual:
       enabled: true

@@ -3,6 +3,7 @@ package com.gervasiodbjr.springailab.ferramentas;
 import com.gervasiodbjr.springailab.chat.GravadorChatModel;
 import com.gervasiodbjr.springailab.chat.GravadorChatModel.Chamada;
 import com.gervasiodbjr.springailab.chat.RespostaChat;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.ferramentas.GravadorBuscas.Busca;
 import com.gervasiodbjr.springailab.ferramentas.GravadorFerramentas.ChamadaFerramenta;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
@@ -44,10 +45,16 @@ public class BuscaFerramentasService {
     static final int MAX_TOKENS = 2048;
     static final int MAX_RESULTADOS = 5;
 
-    static final String SYSTEM = """
-            Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Para dados de fundos, clientes, \
-            operações, impostos, regulamentação, mercado e atendimento, use as ferramentas disponíveis: não invente \
-            dados. Se nenhuma ferramenta servir, diga isso. Responda em português, de forma curta.""";
+    /** Instrução de sistema, em método: o idioma é escolhido por requisição. */
+    static String system() {
+        return Idioma.t("""
+                Você é o assistente da Lab DTVM, uma administradora de fundos fictícia. Para dados de fundos, clientes, \
+                operações, impostos, regulamentação, mercado e atendimento, use as ferramentas disponíveis: não invente \
+                dados. Se nenhuma ferramenta servir, diga isso. Responda em português, de forma curta.""", """
+                You are the assistant of Lab DTVM, a fictitious fund administrator. For data on funds, clients, \
+                operations, taxes, regulation, market and customer service, use the available tools: do not invent \
+                data. If no tool fits, say so. Answer in English, briefly.""");
+    }
 
     private final ProvedoresIA provedores;
 
@@ -104,7 +111,7 @@ public class BuscaFerramentasService {
                     .build();
             long inicio = System.nanoTime();
             ChatResponse resposta = client.prompt()
-                    .system(SYSTEM)
+                    .system(system())
                     .user(pedido.pergunta())
                     .options(provedores.opcoes(provedor, null, MAX_TOKENS))
                     // O ToolSearchToolCallingAdvisor exige um id de sessão: é nele que guarda as ferramentas descobertas.
@@ -118,11 +125,14 @@ public class BuscaFerramentasService {
             List<String> avisos = new ArrayList<>();
             List<Busca> buscas = gravadorBuscas == null ? List.of() : gravadorBuscas.buscas();
             if (pedido.modo() == Modo.BUSCA && buscas.isEmpty()) {
-                avisos.add("O modelo não usou a toolSearchTool. Modelos pequenos às vezes ignoram as ferramentas; "
-                           + "tente um modelo maior.");
+                avisos.add(Idioma.t("O modelo não usou a toolSearchTool. Modelos pequenos às vezes ignoram as ferramentas; "
+                           + "tente um modelo maior.",
+                           "The model did not use the toolSearchTool. Small models sometimes ignore the tools; "
+                           + "try a bigger model."));
             }
             if (pedido.modo() == Modo.BUSCA && !buscas.isEmpty() && buscas.stream().allMatch(b -> b.encontradas().isEmpty())) {
-                avisos.add("A busca não encontrou nenhuma ferramenta: sem elas, o modelo responde só com o que sabe.");
+                avisos.add(Idioma.t("A busca não encontrou nenhuma ferramenta: sem elas, o modelo responde só com o que sabe.",
+                        "The search found no tool: without them, the model answers only with what it knows."));
             }
             return new Execucao(pedido.modo(), pedido.modo() == Modo.BUSCA ? pedido.indice() : null, callbacks.size(),
                     RespostaChat.de(resposta, latencia), rodadas, buscas, gravadorFerramentas.chamadas(),
@@ -174,7 +184,7 @@ public class BuscaFerramentasService {
 
         public Pedido {
             if (!StringUtils.hasText(pergunta)) {
-                throw new IllegalArgumentException("Escreva uma pergunta.");
+                throw new IllegalArgumentException(Idioma.t("Escreva uma pergunta.", "Write a question."));
             }
             modo = modo == null ? Modo.BUSCA : modo;
             indice = indice == null ? TipoIndice.REGEX : indice;

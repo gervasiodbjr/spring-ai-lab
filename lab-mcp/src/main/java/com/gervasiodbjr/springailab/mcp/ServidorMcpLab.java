@@ -1,6 +1,7 @@
 package com.gervasiodbjr.springailab.mcp;
 
 import com.gervasiodbjr.springailab.core.dominio.DadosSinteticos;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import com.gervasiodbjr.springailab.ferramentas.FerramentasLab;
 import com.gervasiodbjr.springailab.ferramentas.FerramentasLab.Cotacao;
 import com.gervasiodbjr.springailab.ferramentas.FerramentasLab.PosicaoCliente;
@@ -72,12 +73,18 @@ public class ServidorMcpLab {
             Pede a resposta a uma mensagem de cotista no tom da Lab DTVM, sem prometer prazo nem rentabilidade.""")
     public String responderCotista(
             @McpArg(name = "mensagem", description = "O texto da mensagem do cotista", required = true) String mensagem) {
-        return """
+        return Idioma.t("""
                 Você é do atendimento da Lab DTVM, uma administradora de fundos fictícia. Responda em português, \
                 em até 120 palavras, de forma cordial e com o próximo passo concreto. Não prometa prazo nem \
                 rentabilidade e não invente dados. Use as ferramentas disponíveis para consultar cotas e posições.
 
                 Mensagem do cotista:
-                %s""".formatted(mensagem);
+                %s""", """
+                You work in customer service at Lab DTVM, a fictitious fund administrator. Answer in English, \
+                in up to 120 words, warmly and with the next concrete step. Do not promise deadlines or returns \
+                and do not invent data. Use the available tools to look up fund units and positions.
+
+                Unitholder message:
+                %s""").formatted(mensagem);
     }
 }

@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Image and audio · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 1 · Fundamentals</p>
+    <h1>15 · Image and audio</h1>
+    <p class="lead"><strong>Image, TTS and Transcription</strong>: three models outside the chat, each with its own portable
+        interface and its prompt/response pair. Generate an image from a text, turn text into speech and transcribe an audio —
+        including what you just generated, to close the loop text → speech → text.</p>
+    <p class="aviso">In the Lab, <code>ImageModel</code>, <code>TextToSpeechModel</code> and <code>TranscriptionModel</code>
+        come from OpenAI (<code>spring-ai-openai</code>) and from Gemini (<code>spring-ai-google-genai-image</code>,
+        <code>-tts</code> and <code>-transcription</code>); Ollama and Anthropic have none of the three. The selectors below
+        show the providers of type <code>openai</code> or <code>gemini</code> that have models in
+        <code>lab.ai.provedores.&lt;id&gt;.midia</code> in the <code>application.yaml</code>. Options that a provider does not
+        have come back as a warning in the result. These calls are charged per image, per character or per minute.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <!-- Examples (read by the JS) -->
+            <div hidden class="js-exemplo-imagem" th:each="e : ${exemplosImagem}"
+                 th:attr="data-id=${e.id()},data-tamanho=${e.tamanho()}">
+                <textarea class="js-texto" th:text="${e.prompt()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+            </div>
+            <div hidden class="js-exemplo-fala" th:each="e : ${exemplosFala}"
+                 th:attr="data-id=${e.id()},data-voz=${e.voz()}">
+                <textarea class="js-texto" th:text="${e.texto()}"></textarea>
+                <textarea class="js-instrucoes" th:text="${e.instrucoes()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+            </div>
+
+            <!-- ============================================================ Image -->
+            <section class="bloco-midia">
+                <h2>Text → image <code>ImageModel</code></h2>
+                <p th:if="${semImagemPorque}" class="erro" th:text="${semImagemPorque}">no provider</p>
+                <form id="form-imagem">
+                    <div class="linha-opcoes">
+                        <label class="campo">Example
+                            <select id="exemplo-imagem">
+                                <option th:each="e : ${exemplosImagem}" th:value="${e.id()}" th:text="${e.titulo()}">example</option>
+                            </select>
+                        </label>
+                        <label class="campo">Size (Gemini: becomes the aspect ratio)
+                            <select name="tamanho">
+                                <option value="">model default</option>
+                                <option>1024x1024</option>
+                                <option>1536x1024</option>
+                                <option>1024x1536</option>
+                                <option>1792x1024</option>
+                                <option>1024x1792</option>
+                                <option>512x512</option>
+                            </select>
+                        </label>
+                        <label class="campo">Quality (OpenAI only)
+                            <select name="qualidade">
+                                <option value="">default</option>
+                                <option value="low">low (gpt-image, cheaper)</option>
+                                <option value="medium">medium (gpt-image)</option>
+                                <option value="high">high (gpt-image)</option>
+                                <option value="standard">standard (dall-e-3)</option>
+                                <option value="hd">hd (dall-e-3)</option>
+                            </select>
+                        </label>
+                        <label class="campo">Quantity (n)
+                            <input type="number" name="quantidade" min="1" max="4" value="1">
+                        </label>
+                    </div>
+                    <p class="dica js-explicacao-imagem"></p>
+                    <label class="campo">Image description (ImagePrompt)
+                        <textarea name="prompt" rows="3" required></textarea>
+                    </label>
+                    <div th:replace="~{fragments/seletor-modelo :: seletorMidia(${opcoesImagem}, ${padraoImagem})}"></div>
+                    <div class="botoes">
+                        <button type="submit">Generate image</button>
+                        <span class="metricas js-status"></span>
+                    </div>
+                </form>
+                <div id="resultado-imagem" class="saida">—</div>
+            </section>
+
+            <!-- ============================================================ Speech -->
+            <section class="bloco-midia">
+                <h2>Text → speech <code>TextToSpeechModel</code></h2>
+                <p th:if="${semFalaPorque}" class="erro" th:text="${semFalaPorque}">no provider</p>
+                <form id="form-fala">
+                    <div class="linha-opcoes">
+                        <label class="campo">Example
+                            <select id="exemplo-fala">
+                                <option th:each="e : ${exemplosFala}" th:value="${e.id()}" th:text="${e.titulo()}">example</option>
+                            </select>
+                        </label>
+                        <label class="campo">Voice
+                            <select name="voz">
+                                <optgroup label="OpenAI" data-tipo="OPENAI">
+                                    <option th:each="v : ${vozes}" th:value="${v}" th:text="${v}">alloy</option>
+                                </optgroup>
+                                <optgroup label="Gemini" data-tipo="GEMINI">
+                                    <option th:each="v : ${vozesGemini}" th:value="${v}" th:text="${v}">Kore</option>
+                                </optgroup>
+                            </select>
+                        </label>
+                        <label class="campo">Format (Gemini: always wav)
+                            <select name="formato">
+                                <option th:each="f : ${formatosAudio}" th:value="${f.name()}" th:text="${f.valor()}">mp3</option>
+                            </select>
+                        </label>
+                        <label class="campo">Speed (OpenAI only)
+                            <input type="number" name="velocidade" min="0.25" max="4" step="0.05" value="1">
+                        </label>
+                        <label class="campo"><span><input type="checkbox" name="streaming" value="true">stream()</span>
+                            <span class="dica">receives the audio in chunks</span>
+                        </label>
+                    </div>
+                    <p class="dica js-explicacao-fala"></p>
+                    <label class="campo">Text (up to 4096 characters)
+                        <textarea name="texto" rows="3" required maxlength="4096"></textarea>
+                    </label>
+                    <label class="campo">Speech instructions (gpt-4o-mini-tts and Gemini: tone, accent, pace)
+                        <textarea name="instrucoes" rows="1"></textarea>
+                    </label>
+                    <div th:replace="~{fragments/seletor-modelo :: seletorMidia(${opcoesFala}, ${padraoFala})}"></div>
+                    <div class="botoes">
+                        <button type="submit">Generate speech</button>
+                        <span class="metricas js-status"></span>
+                    </div>
+                </form>
+                <div id="resultado-fala" class="saida">—</div>
+            </section>
+
+            <!-- ============================================================ Transcription -->
+            <section class="bloco-midia" id="bloco-transcricao">
+                <h2>Speech → text <code>TranscriptionModel</code></h2>
+                <p th:if="${semTranscricaoPorque}" class="erro" th:text="${semTranscricaoPorque}">no provider</p>
+                <form id="form-transcricao" enctype="multipart/form-data">
+                    <p class="campo">Audio: upload a file, record with the microphone, or use "Transcribe this audio" in the
+                        speech result.</p>
+                    <div class="gravador">
+                        <input type="file" name="audio"
+                               accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.flac,.mp4">
+                        <button type="button" class="secundario js-gravar">● Record</button>
+                        <span class="metricas js-origem"></span>
+                        <audio controls hidden class="js-previa"></audio>
+                    </div>
+                    <div class="linha-opcoes">
+                        <label class="campo">Language (ISO-639-1)
+                            <input name="idioma" value="pt" maxlength="5">
+                        </label>
+                        <label class="campo">Response format (Gemini: text only)
+                            <select name="formato">
+                                <option th:each="f : ${formatosTranscricao}" th:value="${f.name()}"
+                                        th:text="${f.descricao() + (f.soWhisper() ? ' (whisper-1)' : '')}">text</option>
+                            </select>
+                        </label>
+                        <label class="campo">Temperature
+                            <input type="number" name="temperatura" min="0" max="1" step="0.1" placeholder="default">
+                        </label>
+                    </div>
+                    <label class="campo">Context (the <code>prompt</code> of the transcription: names and acronyms to spell correctly)
+                        <input class="largo" name="contexto" th:value="${contextoTranscricao}"
+                               style="width:100%;font:inherit;padding:.35rem .5rem;border:1px solid var(--borda);border-radius:6px;margin-top:.2rem">
+                    </label>
+                    <div th:replace="~{fragments/seletor-modelo :: seletorMidia(${opcoesTranscricao}, ${padraoTranscricao})}"></div>
+                    <div class="botoes">
+                        <button type="submit">Transcribe</button>
+                        <span class="metricas js-status"></span>
+                    </div>
+                </form>
+                <div id="resultado-transcricao" class="saida">—</div>
+            </section>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-midia: ImagemAudioService — the three models come from ProvedoresIA (lab-provedores)
+
+// 1. Text → image: ImageModel.call(ImagePrompt) → ImageResponse
+ImageResponse imagens = imageModel.call(new ImagePrompt("Ícone minimalista de um escudo...",
+        OpenAiImageOptions.builder()
+                .model("gpt-image-2.6-flare")
+                .width(1536).height(1024)      // portable (ImageOptions); OpenAI sends size=1536x1024
+                .quality("high")               // specific to OpenAI
+                .n(2)
+                .build()));
+Image img = imagens.getResult().getOutput();   // getB64Json() (gpt-image) or getUrl() (dall-e, expires in 1h)
+
+// 2. Text → speech: TextToSpeechModel.call(TextToSpeechPrompt) → TextToSpeechResponse
+byte[] mp3 = textToSpeechModel.call(new TextToSpeechPrompt("Prezados cotistas...",
+        OpenAiAudioSpeechOptions.builder()
+                .model("gpt-4o-mini-tts").voice("sage").responseFormat("mp3").speed(1.0)
+                .instructions("Tom calmo e institucional.")       // only gpt-4o-mini-tts
+                .build()))
+        .getResult().getOutput();
+byte[] atalho = textToSpeechModel.call("Oi!");                   // shortcut with the default options
+
+// ...or in chunks, to play before the end: StreamingTextToSpeechModel
+Flux&lt;TextToSpeechResponse&gt; pedacos = textToSpeechModel.stream(prompt);
+
+// 3. Speech → text: TranscriptionModel.call(AudioTranscriptionPrompt) → AudioTranscriptionResponse
+Resource audio = new ByteArrayResource(bytes) {
+    @Override public String getFilename() { return "gravacao.webm"; }   // the API recognizes it by the extension
+};
+String texto = transcriptionModel.call(new AudioTranscriptionPrompt(audio,
+        OpenAiAudioTranscriptionOptions.builder()
+                .model("gpt-4o-transcribe")
+                .language("pt")
+                .prompt("Lab DTVM, FIF, D+1, CDI")   // expected vocabulary
+                .responseFormat(AudioResponseFormat.TEXT)
+                .build()))
+        .getResult().getOutput();
+String atalho2 = transcriptionModel.transcribe(audio);          // shortcut
+
+// The same, on Gemini: only the options change (the interfaces and the prompt/response pairs are the same)
+imageModel.call(new ImagePrompt("Ícone minimalista...", GoogleGenAiImageOptions.builder()
+        .model("gemini-3.1-flash-image").aspectRatio("3:2").build()));      // no size or quality
+textToSpeechModel.call(new TextToSpeechPrompt("Prezados cotistas...", GoogleGenAiAudioSpeechOptions.builder()
+        .model("gemini-2.5-flash-preview-tts").voiceName("Kore")
+        .stylePrompt("Tom calmo e institucional.")                        // placed before the text
+        .build()));                                                         // always WAV (PCM 24 kHz)
+transcriptionModel.call(new AudioTranscriptionPrompt(audio, GoogleGenAiAudioTranscriptionOptions.builder()
+        .model("gemini-3.5-transcribe").language("pt")
+        .prompt("Transcribe the audio. Spell: Lab DTVM, FIF, D+1, CDI.")  // replaces the default instruction
+        .build()));
+
+// Assembly (FabricaModelosMidia), for a provider of type openai:
+OpenAiImageModel.builder().options(OpenAiImageOptions.builder()
+        .apiKey(chave).baseUrl(url).model(modelo).timeout(Duration.ofMinutes(3)).build()).build();
+OpenAiAudioSpeechModel.builder().options(OpenAiAudioSpeechOptions.builder()...build()).build();
+OpenAiAudioTranscriptionModel.builder().options(OpenAiAudioTranscriptionOptions.builder()...build()).build();
+
+// ...and for one of type gemini: a Client from the google-genai SDK, pinned to v1beta
+Client cliente = Client.builder().apiKey(chave)
+        .httpOptions(HttpOptions.builder().apiVersion("v1beta").build()).build();
+new GoogleGenAiImageModel(GoogleGenAiImageConnectionDetails.builder().genAiClient(cliente).build(),
+        GoogleGenAiImageOptions.builder().model(modelo).build(), retryTemplate, observationRegistry);
+GoogleGenAiTextToSpeechModel.builder().connectionDetails(GoogleGenAiTextToSpeechConnectionDetails.builder()
+        .genAiClient(cliente).build()).options(...).build();
+GoogleGenAiTranscriptionModel.builder().connectionDetails(GoogleGenAiTranscriptionConnectionDetails.builder()
+        .client(cliente).build()).options(...).build();</code></pre>
+            <ul>
+                <li><strong>Gotcha:</strong> the three OpenAI options classes fill <code>model</code> with the default
+                    (<code>gpt-image-2.6-flare</code>, <code>gpt-4o-mini-tts</code>, <code>whisper-1</code>) when you do not
+                    inform it, and the call's options override the model's. If the <code>ImageModel</code> was built with
+                    <code>dall-e-3</code> and the call passes <code>OpenAiImageOptions</code> without <code>model</code>, it goes
+                    to <code>gpt-image-2.6-flare</code>. That is why the service repeats the model in each call's options. The test
+                    <code>dallEPedeBase64EAvisaQueSoGeraUma</code> caught this.</li>
+                <li>Portable × specific: <code>ImageOptions</code> has <code>model</code>, <code>n</code>, <code>width</code>,
+                    <code>height</code>, <code>responseFormat</code> and <code>style</code>; <code>TextToSpeechOptions</code> has
+                    <code>model</code>, <code>voice</code>, <code>format</code> and <code>speed</code>;
+                    <code>AudioTranscriptionOptions</code> only has <code>model</code>. The rest belongs to each provider: quality and
+                    transcription format are only in OpenAI; aspect ratio and <code>stylePrompt</code> belong to Gemini. The service
+                    assembles the options according to the provider's type and warns about what was left out.</li>
+                <li><strong>Gemini:</strong> the three models use <code>generateContent</code>. The image requests
+                    <code>responseModalities = [TEXT, IMAGE]</code>; speech returns 24 kHz PCM, which Spring AI wraps in WAV, and
+                    <code>stream()</code> returns a single chunk, because the API has no streaming; transcription sends the audio
+                    inline (up to 20 MB) with a text instruction, and the MIME type comes from the file's extension.</li>
+                <li><strong>Speech instructions on Gemini:</strong> the <code>stylePrompt</code> is not an API field. Spring AI
+                    sends <code>"instructions: text"</code> as a single text, and the model decides what is an instruction. In the
+                    real calls of December 17, 2026, <code>gemini-2.5-flash-preview-tts</code> followed the instructions, and
+                    <code>gemini-3.8-flash-tts</code> read them aloud. Use "Transcribe this audio" to check.</li>
+                <li><strong>Gemini gotcha:</strong> the google-genai 2.x SDK uses the <code>v1</code> API in a <code>Client</code>
+                    built by the application. The Spring AI <code>ConnectionDetails</code> pin <code>v1beta</code> when they build
+                    the client; whoever passes their own <code>Client</code>, as the Lab does (in chat and here), pins the version in
+                    the <code>HttpOptions</code>. On December 17, 2026, <code>v1</code> served 29 models and <code>v1beta</code> 73:
+                    the preview ones and the <code>-latest</code> aliases returned 404 on <code>v1</code>.</li>
+                <li>The gpt-image models always return base64 and reject <code>response_format</code>; DALL·E returns a URL by
+                    default, so the service asks for <code>b64_json</code> only for it.</li>
+                <li>Image and audio come back in the HTML response as <em>data URLs</em>: nothing is stored on the server.</li>
+                <li>The format of the sent audio is detected from the first bytes (<code>Audio.detectar</code>), and the file name
+                    gets the right extension: the microphone recording arrives as <code>webm</code>.</li>
+                <li>Test: <code>ImagemAudioServiceTest</code> checks, against a fake OpenAI server, the fields sent to
+                    <code>/images/generations</code>, <code>/audio/speech</code> (including <code>stream_format=audio</code>) and
+                    <code>/audio/transcriptions</code> (multipart with the file name, language and context), and, against a fake
+                    Gemini server, the body of each <code>generateContent</code>.</li>
+            </ul>
+            <p>Files: <code>lab-midia/.../ImagemAudioService.java</code>,
+                <code>lab-midia/.../ExemplosImagemAudio.java</code>,
+                <code>lab-provedores/.../FabricaModelosMidia.java</code> and
+                <code>lab-app/.../web/ImagemAudioController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li>In 2.x, the OpenAI models use the official <code>openai-java</code> SDK. The <code>OpenAiImageApi</code> and
+                    <code>OpenAiAudioApi</code> classes are gone: the <code>OpenAiImageModel</code>, the
+                    <code>OpenAiAudioSpeechModel</code> and the <code>OpenAiAudioTranscriptionModel</code> are built by the builder,
+                    with key, URL and model in the options themselves (or by receiving a ready <code>OpenAIClient</code>).</li>
+                <li>Text to speech follows the portable API that arrived at the end of 1.x: <code>TextToSpeechModel</code>,
+                    <code>TextToSpeechPrompt</code>, <code>TextToSpeechResponse</code> and <code>Speech</code>, in the package
+                    <code>org.springframework.ai.audio.tts</code>. The old classes <code>SpeechPrompt</code>,
+                    <code>SpeechResponse</code> and <code>SpeechModel</code> from OpenAI no longer exist.</li>
+                <li>The voice and the output format became <code>String</code>s in the options (with the <code>Voice</code> and
+                    <code>AudioResponseFormat</code> enums as a shortcut), and new voices and the speech instructions of
+                    <code>gpt-4o-mini-tts</code> were added.</li>
+                <li>Transcription: <code>responseFormat</code> uses the SDK's <code>AudioResponseFormat</code>
+                    (<code>com.openai.models.audio</code>), and there is support for <code>stream(...)</code> and for diarization
+                    (<code>gpt-4o-transcribe-diarize</code>, with <code>knownSpeakerNames</code>).</li>
+                <li><code>ImageResponseMetadata</code> now carries the token usage (<code>getUsage()</code>, since 2.0.1), since the
+                    gpt-image models charge per token.</li>
+                <li>Gemini gained the three media models in 2.x, in artifacts separate from the chat:
+                    <code>GoogleGenAiImageModel</code> in 2.0.1, <code>GoogleGenAiTextToSpeechModel</code> in 2.0.2 and
+                    <code>GoogleGenAiTranscriptionModel</code> in 2.1.0.</li>
+                <li>All three models are observed by Micrometer, as the chat is: we will see it in module 21.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- ============================================================ Fragments returned by the POSTs -->
+    <th:block th:fragment="resultado-imagem">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${imagem}">
+            <p class="metricas">
+                <span th:text="${imagem.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${imagem.modelo()}">modelo</span>
+                <th:block th:if="${imagem.tokensEntrada() != null}"> ·
+                    <span th:text="${'tokens: ' + imagem.tokensEntrada() + ' + ' + (imagem.tokensSaida() ?: '?')}">tokens</span>
+                </th:block>
+            </p>
+            <ul class="avisos" th:if="${!imagem.avisos().isEmpty()}">
+                <li th:each="a : ${imagem.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+            <div class="imagens-geradas">
+                <figure th:each="i, it : ${imagem.imagens()}">
+                    <a th:href="${i.dataUrl()}" th:download="${'image-' + (it.index + 1) + '.' + i.extensao()}">
+                        <img th:src="${i.dataUrl()}" alt="generated image">
+                    </a>
+                    <figcaption>
+                        <span th:text="${(i.tipo() ?: 'URL') + ' · ' + i.tamanho()}">image/png</span>
+                        <th:block th:if="${i.promptRevisado()}"><br>revised prompt:
+                            <em th:text="${i.promptRevisado()}">revised</em></th:block>
+                    </figcaption>
+                </figure>
+            </div>
+        </th:block>
+    </th:block>
+
+    <th:block th:fragment="resultado-fala">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${fala}">
+            <p class="metricas">
+                <span th:text="${fala.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${fala.modelo()}">modelo</span> ·
+                <span th:text="${fala.caracteres() + ' characters → ' + fala.tamanho()}">size</span>
+                <th:block th:if="${fala.primeiroPedacoMs() != null}"> ·
+                    <span th:text="${'stream(): ' + fala.pedacos() + ' chunks, 1st in ' + fala.primeiroPedacoMs() + ' ms'}">stream</span>
+                </th:block>
+            </p>
+            <ul class="avisos" th:if="${!fala.avisos().isEmpty()}">
+                <li th:each="a : ${fala.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+            <audio controls th:src="${fala.dataUrl()}"></audio>
+            <div class="botoes">
+                <a th:href="${fala.dataUrl()}" th:download="${'speech.' + fala.extensao()}">download</a>
+                <button type="button" class="secundario js-transcrever-fala"
+                        th:attr="data-nome=${'speech.' + fala.extensao()}">Transcribe this audio ↓</button>
+            </div>
+        </th:block>
+    </th:block>
+
+    <th:block th:fragment="resultado-transcricao">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${transcricao}">
+            <p class="metricas">
+                <span th:text="${transcricao.latenciaMs()} + ' ms'">0 ms</span> ·
+                <span th:text="${transcricao.modelo()}">modelo</span> ·
+                <span th:text="${transcricao.arquivo() + ' · ' + transcricao.tamanho()}">file</span>
+                <th:block th:if="${transcricao.duracaoSegundos() != null}"> ·
+                    <span th:text="${'duration: ' + transcricao.duracaoSegundos() + ' s'}">duration</span></th:block>
+                <th:block th:if="${transcricao.idiomaDetectado() != null}"> ·
+                    <span th:text="${'language: ' + transcricao.idiomaDetectado()}">language</span></th:block>
+                <th:block th:if="${transcricao.segmentos() != null}"> ·
+                    <span th:text="${transcricao.segmentos() + ' segments'}">segments</span></th:block>
+            </p>
+            <ul class="avisos" th:if="${!transcricao.avisos().isEmpty()}">
+                <li th:each="a : ${transcricao.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+            <div class="texto" th:text="${transcricao.texto() ?: '(empty)'}">texto</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const ligar = (id, url, resultadoId, antesDeEnviar) => {
+            const form = document.getElementById(id);
+            const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+            const resultado = document.getElementById(resultadoId);
+            const status = form.querySelector('.js-status');
+            form.addEventListener('submit', (ev) => {
+                ev.preventDefault();
+                if (!form.reportValidity() || !seletor.valido()) return;
+                const dados = new FormData(form);
+                dados.set('provedor', seletor.provedor());
+                dados.set('modelo', seletor.modelo());
+                if (antesDeEnviar && !antesDeEnviar(dados)) return;
+                status.textContent = 'waiting for the model…';
+                fetch(url, {method: 'POST', body: dados})
+                    .then((r) => r.text())
+                    .then((html) => { resultado.innerHTML = html; })
+                    .catch((erro) => { resultado.textContent = String(erro); })
+                    .finally(() => { status.textContent = ''; });
+            });
+            return form;
+        };
+
+        // ---- image
+        const formImagem = ligar('form-imagem', '/modulos/imagem-audio/imagem', 'resultado-imagem');
+        const carregarImagem = (id) => {
+            const e = document.querySelector(`.js-exemplo-imagem[data-id="${id}"]`);
+            formImagem.prompt.value = e.querySelector('.js-texto').value;
+            formImagem.tamanho.value = e.dataset.tamanho;
+            document.querySelector('.js-explicacao-imagem').textContent = e.querySelector('.js-explicacao').textContent;
+        };
+        document.getElementById('exemplo-imagem').addEventListener('change', (ev) => carregarImagem(ev.target.value));
+        carregarImagem(document.getElementById('exemplo-imagem').value);
+
+        // ---- speech
+        const formFala = ligar('form-fala', '/modulos/imagem-audio/fala', 'resultado-fala');
+        const carregarFala = (id) => {
+            const e = document.querySelector(`.js-exemplo-fala[data-id="${id}"]`);
+            formFala.texto.value = e.querySelector('.js-texto').value;
+            formFala.instrucoes.value = e.querySelector('.js-instrucoes').value;
+            formFala.voz.value = e.dataset.voz;
+            document.querySelector('.js-explicacao-fala').textContent = e.querySelector('.js-explicacao').textContent;
+        };
+        // Voices change with the provider: OpenAI's and Gemini's are in optgroups with data-tipo.
+        const provedorFala = formFala.querySelector('.js-provedor');
+        const ajustarVozes = () => {
+            const tipo = provedorFala.selectedOptions[0]?.dataset.tipo;
+            formFala.voz.querySelectorAll('optgroup').forEach((grupo) => {
+                const ativo = grupo.dataset.tipo === tipo;
+                grupo.hidden = !ativo;
+                grupo.querySelectorAll('option').forEach((o) => { o.disabled = !ativo; });
+            });
+            if (formFala.voz.selectedOptions[0]?.disabled) {
+                formFala.voz.value = formFala.voz.querySelector('option:not(:disabled)')?.value ?? '';
+            }
+        };
+        provedorFala.addEventListener('change', ajustarVozes);
+        document.getElementById('exemplo-fala').addEventListener('change', (ev) => {
+            carregarFala(ev.target.value);
+            ajustarVozes();
+        });
+        carregarFala(document.getElementById('exemplo-fala').value);
+        ajustarVozes();
+
+        // ---- transcription: the audio comes from the chosen file or, if there is none, from the microphone / the generated speech
+        let audioPronto = null;
+        const formTranscricao = ligar('form-transcricao', '/modulos/imagem-audio/transcrever', 'resultado-transcricao',
+            (dados) => {
+                if (formTranscricao.audio.files.length) return true;
+                if (!audioPronto) {
+                    document.getElementById('resultado-transcricao').textContent =
+                        'Choose a file, record from the microphone or generate speech first.';
+                    return false;
+                }
+                dados.set('audio', audioPronto, audioPronto.name);
+                return true;
+            });
+        const origem = formTranscricao.querySelector('.js-origem');
+        const previa = formTranscricao.querySelector('.js-previa');
+        const usarAudio = (arquivo, descricao) => {
+            audioPronto = arquivo;
+            formTranscricao.audio.value = '';
+            previa.src = URL.createObjectURL(arquivo);
+            previa.hidden = false;
+            origem.textContent = descricao;
+        };
+        formTranscricao.audio.addEventListener('change', () => {
+            audioPronto = null;
+            previa.hidden = true;
+            origem.textContent = '';
+        });
+
+        // "Transcribe this audio" in the speech result: data URL → Blob → File, then sends it.
+        document.getElementById('resultado-fala').addEventListener('click', (ev) => {
+            const botao = ev.target.closest('.js-transcrever-fala');
+            if (!botao) return;
+            const audio = document.querySelector('#resultado-fala audio');
+            fetch(audio.src).then((r) => r.blob()).then((blob) => {
+                usarAudio(new File([blob], botao.dataset.nome, {type: blob.type}), 'audio from the speech generated above');
+                document.getElementById('bloco-transcricao').scrollIntoView({behavior: 'smooth'});
+                formTranscricao.requestSubmit();
+            });
+        });
+
+        // Microphone recording (MediaRecorder records webm/opus in Chrome and Firefox, mp4 in Safari).
+        const botaoGravar = formTranscricao.querySelector('.js-gravar');
+        let gravador = null;
+        botaoGravar.addEventListener('click', async () => {
+            if (gravador && gravador.state === 'recording') {
+                gravador.stop();
+                return;
+            }
+            try {
+                const microfone = await navigator.mediaDevices.getUserMedia({audio: true});
+                const pedacos = [];
+                gravador = new MediaRecorder(microfone);
+                gravador.ondataavailable = (e) => pedacos.push(e.data);
+                gravador.onstop = () => {
+                    microfone.getTracks().forEach((t) => t.stop());
+                    const tipo = gravador.mimeType || 'audio/webm';
+                    const extensao = tipo.includes('mp4') ? 'm4a' : tipo.includes('ogg') ? 'ogg' : 'webm';
+                    usarAudio(new File(pedacos, 'recording.' + extensao, {type: tipo}), 'microphone recording');
+                    botaoGravar.textContent = '● Record';
+                    botaoGravar.classList.remove('gravando');
+                };
+                gravador.start();
+                botaoGravar.textContent = '■ Stop';
+                botaoGravar.classList.add('gravando');
+                origem.textContent = 'recording…';
+            } catch (erro) {
+                origem.textContent = 'No microphone access: ' + erro.message;
+            }
+        });
+    </script>
+</main>
+</body>
+</html>

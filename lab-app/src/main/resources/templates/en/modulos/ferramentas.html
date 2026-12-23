@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: pagina(~{::title}, ~{::main})}">
+<head><title>Tools · Spring AI Lab</title></head>
+<body>
+<main class="conteudo">
+    <p class="trilha">Phase 2 · Tools and state</p>
+    <h1>6 · Tools</h1>
+    <p class="lead"><strong>Tool Calling</strong>: the model does not execute anything, it <em>asks</em> that your code
+        run a method (name + arguments in JSON). Spring AI runs the method, returns the result to the model and repeats
+        until text comes out. Tick the tools, ask a question and see the timeline of what was called, with arguments,
+        result and time.</p>
+
+    <div class="abas">
+        <input type="radio" name="aba" id="aba-demo" checked>
+        <label for="aba-demo">Demo</label>
+        <input type="radio" name="aba" id="aba-codigo">
+        <label for="aba-codigo">Code</label>
+        <input type="radio" name="aba" id="aba-diff">
+        <label for="aba-diff">Changes from 1.x</label>
+
+        <section class="painel" id="painel-demo">
+            <!-- Ready-made examples: the JS copies these values into the form. -->
+            <div hidden class="js-exemplo" th:each="e : ${exemplos}"
+                 th:attr="data-id=${e.id()},data-ferramentas=${e.ferramentasCsv()},data-cliente=${e.cliente()}">
+                <textarea class="js-pergunta" th:text="${e.pergunta()}"></textarea>
+                <p class="js-explicacao" th:text="${e.explicacao()}"></p>
+            </div>
+
+            <form id="form-ferramentas">
+                <div class="linha-opcoes">
+                    <label class="campo">Example
+                        <select id="exemplo">
+                            <option th:each="e : ${exemplos}" th:value="${e.id()}" th:text="${e.titulo()}">exemplo</option>
+                        </select>
+                    </label>
+                    <label class="campo">Logged-in customer (<code>ToolContext</code>)
+                        <select name="cliente" id="cliente">
+                            <option value="">nobody</option>
+                            <option th:each="c : ${clientes}" th:value="${c.codigo()}"
+                                    th:text="${c.codigo() + ' · ' + c.nome()}">C001</option>
+                        </select>
+                    </label>
+                </div>
+                <p class="dica js-explicacao-atual"></p>
+
+                <label class="campo">Question
+                    <textarea name="pergunta" rows="2" required></textarea>
+                </label>
+
+                <p class="campo">Tools registered in this call</p>
+                <div class="ferramentas">
+                    <div class="ferramenta" th:each="f : ${ferramentas}">
+                        <label>
+                            <input type="checkbox" name="ferramenta" th:value="${f.nome()}">
+                            <span><code th:text="${f.nome()}">consultarCotacao</code>
+                                <span class="desc" th:text="${f.descricao()}">description</span></span>
+                        </label>
+                        <details>
+                            <summary>JSON Schema the model receives</summary>
+                            <pre th:text="${f.inputSchema()}">{}</pre>
+                        </details>
+                    </div>
+                </div>
+
+                <div th:replace="~{fragments/seletor-modelo :: seletor(${provedorPadrao})}"></div>
+                <div class="botoes">
+                    <button type="submit">Ask</button>
+                    <span class="metricas js-status"></span>
+                </div>
+            </form>
+
+            <div id="resultado" class="saida">—</div>
+        </section>
+
+        <section class="painel" id="painel-codigo">
+<pre><code>// lab-tools: FerramentasLab — the method becomes a tool; description and schema come from the annotation
+public class FerramentasLab {
+
+    @Tool(name = "consultarCotacao", description = "Consulta o valor da cota de um fundo da Lab DTVM")
+    public Cotacao consultarCotacao(
+            @ToolParam(description = "CNPJ do fundo ou parte do nome") String fundo) { ... }
+
+    // ToolContext: app data (logged-in user, tenant...) that the model neither sees nor controls
+    @Tool(name = "minhaPosicao", description = "Posição do cliente logado")
+    public PosicaoCliente minhaPosicao(ToolContext contexto) {
+        return montarPosicao((String) contexto.getContext().get("codigoCliente"));
+    }
+}
+
+// FerramentasService: register the tools in one call
+ToolCallback[] tools = ToolCallbacks.from(new FerramentasLab());   // one ToolCallback per @Tool
+String resposta = chatClient.prompt()
+        .system(SYSTEM)
+        .user("Qual o valor da cota do Lab Renda Fixa DI FIF?")
+        .toolCallbacks(tools)                                       // or .tools(new FerramentasLab())
+        .toolContext(Map.of("codigoCliente", "C003"))
+        .call().content();
+
+// Without annotation: FunctionToolCallback with the name, the description and the input type
+ToolCallback cotacao = FunctionToolCallback
+        .builder("consultarCotacao", (CotacaoRequest r) -> servico.cotacao(r.fundo()))
+        .description("Consulta o valor da cota de um fundo")
+        .inputType(CotacaoRequest.class)
+        .build();
+
+// The timeline: a ToolCallback decorator that records arguments, result, error and time
+ToolCallback gravada = gravador.embrulhar(callback);</code></pre>
+            <ul>
+                <li><strong>The cycle:</strong> 1) the ChatClient sends the prompt and the tool definitions (name, description,
+                    JSON Schema); 2) the model replies with <code>tool_calls</code> instead of text; 3) Spring AI
+                    runs the method; 4) the result comes back as a message with the role <code>tool</code>; 5) the model
+                    is called again, until it returns text. Each round is a trip to the provider, and the tokens add up.</li>
+                <li><strong>The description is prompt.</strong> It is the text of <code>description</code> (of the tool and of each
+                    <code>@ToolParam</code>) that the model reads to decide whether to call and with which arguments. Open the
+                    <em>JSON Schema</em> of each tool on the screen.</li>
+                <li><strong>An error does not break the conversation.</strong> An exception in the method becomes text returned to the model
+                    (example "Tool that fails"), which can correct the arguments. The exception is the
+                    <code>ToolContext</code> that is required and missing: Spring AI throws
+                    <code>IllegalArgumentException</code> to the caller. That is why the screen only registers
+                    <code>minhaPosicao</code> when a customer is logged in.</li>
+                <li><strong>Small models</strong> (those from Ollama, for example) get the argument wrong or ignore the tools.
+                    The warning on the screen appears when none was called. Not every model supports tools: Ollama refuses
+                    the ones that do not support them.</li>
+                <li>Test: <code>FerramentasServiceTest</code>, against a fake OpenAI server, checks the
+                    <code>tools</code> of the 1st request, the <code>tool</code> role of the 2nd, the error returned to the model,
+                    and that the customer code from the <code>ToolContext</code> does not go into the body.</li>
+            </ul>
+            <p>Files: <code>lab-tools/.../FerramentasLab.java</code>, <code>FerramentasService.java</code>,
+                <code>GravadorFerramentas.java</code>, <code>ExemplosFerramentas.java</code> and
+                <code>lab-app/.../web/FerramentasController.java</code>.</p>
+        </section>
+
+        <section class="painel" id="painel-diff">
+            <ul>
+                <li><code>@Tool</code>, <code>@ToolParam</code>, <code>ToolCallbacks.from(..)</code>,
+                    <code>FunctionToolCallback</code>, <code>ToolContext</code> and
+                    <code>.tools(..)</code>/<code>.toolCallbacks(..)</code>/<code>.toolContext(..)</code> of the
+                    ChatClient keep the same names as in 1.x.</li>
+                <li>The old <em>functions</em> path (<code>.functions("bean")</code>, <code>Function</code> beans
+                    with <code>@Description</code>) was removed in 1.0 in favor of tools. Those migrating from old
+                    milestones replace it with <code>@Tool</code> or with <code>FunctionToolCallback</code>.</li>
+                <li>New in <code>spring-ai-model</code> 2.1.1: <code>@Tool(requiresConfirmation = true)</code> and
+                    <code>ToolCallConfirmationPolicy</code> (human approval, module 8), and
+                    <code>ToolCallLimits</code>. This screen does not use them.</li>
+                <li>Here the execution loop appears as <code>ToolCallingAdvisor</code> in the ChatClient stack (see
+                    the stack trace of an error) and the tools run through the <code>ToolCallingManager</code> of the ChatModel, which
+                    <code>lab-provedores</code> injects into all providers.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Fragment returned by /enviar -->
+    <th:block th:fragment="resultado">
+        <div th:if="${erro}" class="erro" th:text="${erro}">erro</div>
+        <th:block th:if="${execucao}">
+            <ul class="avisos" th:if="${!execucao.avisos().isEmpty()}">
+                <li th:each="a : ${execucao.avisos()}" th:text="${a}">aviso</li>
+            </ul>
+            <h3 class="titulo-saida" th:text="${'Tool timeline (' + execucao.chamadas().size() + ')'}">Timeline</h3>
+            <p class="dica" th:if="${execucao.chamadas().isEmpty()}">No tool was executed.</p>
+            <ol class="timeline" th:if="${!execucao.chamadas().isEmpty()}">
+                <li th:each="c : ${execucao.chamadas()}" th:classappend="${c.ok()} ? '' : 'com-erro'">
+                    <span th:text="${c.ordem() + '.'}">1.</span>
+                    <span class="nome" th:text="${c.nome()}">consultarCotacao</span>
+                    <span class="tempo" th:text="${'+' + c.inicioMs() + ' ms · ' + c.duracaoMs() + ' ms'}">0 ms</span>
+                    <div class="rotulo">arguments the model sent</div>
+                    <pre th:text="${c.argumentos()}">{}</pre>
+                    <div class="rotulo" th:text="${c.ok()} ? 'result returned to the model' : 'error returned to the model'">resultado</div>
+                    <pre th:text="${c.ok()} ? ${c.resultado()} : ${c.erro()}">resultado</pre>
+                </li>
+            </ol>
+            <h3 class="titulo-saida">Response</h3>
+            <p class="metricas" th:with="resposta=${execucao.resposta()}">
+                <span th:text="${resposta.latenciaMs()} + ' ms (all rounds)'">0 ms</span> ·
+                <span th:text="${'tokens: ' + (resposta.tokensPrompt() ?: '?') + ' + '
+                        + (resposta.tokensResposta() ?: '?')}">tokens</span> ·
+                <span th:text="${resposta.modelo() ?: ''}">modelo</span>
+                <th:block th:if="${resposta.motivoFim()}"> ·
+                    <span th:text="${'finish: ' + resposta.motivoFim()}">finish: STOP</span></th:block>
+            </p>
+            <ul class="avisos" th:if="${execucao.resposta().cortadaPorLimite()}">
+                <li>Response cut off by the token limit.</li>
+            </ul>
+            <div class="texto" th:text="${execucao.resposta().texto()}">texto</div>
+        </th:block>
+    </th:block>
+
+    <script th:src="@{/js/seletor-modelo.js}"></script>
+    <script>
+        const form = document.getElementById('form-ferramentas');
+        const seletor = ligarSeletorModelo(form.querySelector('.seletor-modelo'));
+        const resultado = document.getElementById('resultado');
+        const status = form.querySelector('.js-status');
+
+        const carregarExemplo = (id) => {
+            const e = document.querySelector(`.js-exemplo[data-id="${id}"]`);
+            const marcadas = e.dataset.ferramentas.split(',').filter(Boolean);
+            form.pergunta.value = e.querySelector('.js-pergunta').value;
+            form.cliente.value = e.dataset.cliente;
+            form.querySelectorAll('input[name="ferramenta"]').forEach((c) => { c.checked = marcadas.includes(c.value); });
+            document.querySelector('.js-explicacao-atual').textContent = e.querySelector('.js-explicacao').textContent;
+            resultado.textContent = '—';
+        };
+
+        document.getElementById('exemplo').addEventListener('change', (ev) => carregarExemplo(ev.target.value));
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            if (!form.reportValidity() || !seletor.valido()) return;
+            const corpo = new URLSearchParams(new FormData(form));
+            corpo.set('provedor', seletor.provedor());
+            corpo.set('modelo', seletor.modelo());
+            status.textContent = 'waiting for the model (each tool round is a call)…';
+            fetch('/modulos/ferramentas/enviar', {method: 'POST', body: corpo})
+                .then((r) => r.text())
+                .then((html) => { resultado.innerHTML = html; })
+                .catch((erro) => { resultado.textContent = String(erro); })
+                .finally(() => { status.textContent = ''; });
+        });
+
+        carregarExemplo(document.getElementById('exemplo').value);
+    </script>
+</main>
+</body>
+</html>

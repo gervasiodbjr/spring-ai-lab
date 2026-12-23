@@ -1,3 +1,5 @@
+[Português](README.md) | [English](README.en.md)
+
 # Spring AI Lab — `com.gervasiodbjr:spring-ai-lab`
 
 Playground web para estudar o **Spring AI 2.1.1-SNAPSHOT** (Spring Boot 4.2): uma tela por recurso,
@@ -140,6 +142,8 @@ mvn -pl lab-app spring-boot:run
 ```
 
 Abra http://localhost:8080.
+
+A interface está disponível em português (padrão) e em inglês, pelo menu de idioma ou com `?lang=en|pt-BR` na URL.
 
 > **Maven:** o projeto usa o diretório `~/.m2_particular`, não o `~/.m2`. O
 > [.mvn/maven.config](.mvn/maven.config) passa `--settings=~/.m2_particular/settings.xml` a todo `mvn`

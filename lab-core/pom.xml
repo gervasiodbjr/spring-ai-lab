@@ -13,4 +13,11 @@
     <artifactId>lab-core</artifactId>
     <name>Spring AI Lab :: Core</name>
     <description>Domínio fictício (administradora de fundos), dados sintéticos e catálogo dos módulos do Lab.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+    </dependencies>
 </project>

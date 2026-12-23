@@ -5,6 +5,7 @@ import com.gervasiodbjr.springailab.chat.RespostaChat;
 import com.gervasiodbjr.springailab.ferramentas.GravadorFerramentas;
 import com.gervasiodbjr.springailab.ferramentas.GravadorFerramentas.ChamadaFerramenta;
 import com.gervasiodbjr.springailab.provedores.ProvedoresIA;
+import com.gervasiodbjr.springailab.core.i18n.Idioma;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -73,6 +74,14 @@ public class ConversasService {
     static final String DICA_RECALL = """
              Se o usuário citar algo que você não vê mais no histórico, procure com a ferramenta conversation_search \
             antes de dizer que não sabe.""";
+
+    static final String SYSTEM_EN = """
+            You are the relationship assistant of Lab DTVM, a fictitious fund administrator. Answer in English, \
+            in a few sentences. Use what the user has already said in the conversation.""";
+
+    static final String DICA_RECALL_EN = """
+             If the user mentions something you no longer see in the history, search with the conversation_search tool \
+            before saying you don't know.""";
 
     private final ProvedoresIA provedores;
     private final SessionService sessoes;
@@ -227,7 +236,7 @@ public class ConversasService {
         boolean nova = !StringUtils.hasText(pedido.sessaoId());
         String id = nova ? criar(titulo(pedido.pergunta()), provedor, modelo).id() : pedido.sessaoId();
         if (sessoes.findById(id) == null) {
-            throw new IllegalArgumentException("Sessão não encontrada: " + id);
+            throw new IllegalArgumentException(Idioma.t("Sessão não encontrada: " + id, "Session not found: " + id));
         }
         int compactacoesAntes = contarCompactacoes(id);
 
@@ -250,7 +259,8 @@ public class ConversasService {
 
         long inicio = System.nanoTime();
         ChatResponse resposta = cliente.build().prompt()
-                .system(pedido.recall() ? SYSTEM + DICA_RECALL : SYSTEM)
+                .system(pedido.recall() ? Idioma.t(SYSTEM, SYSTEM_EN) + Idioma.t(DICA_RECALL, DICA_RECALL_EN)
+                        : Idioma.t(SYSTEM, SYSTEM_EN))
                 .user(pedido.pergunta())
                 .options(provedores.opcoes(provedor, null, MAX_TOKENS))
                 .advisors(SessionAdvisors.session(id))
@@ -264,8 +274,9 @@ public class ConversasService {
         if (contarCompactacoes(id) > compactacoesAntes) {
             compactacao = ultimaCompactacao(log);
         } else if (pedido.compactacao() != Compactacao.NENHUMA) {
-            avisos.add("A compaction não rodou: o gatilho dispara quando a visão passa de " + pedido.gatilhoTurnos()
-                    + " turno(s).");
+            avisos.add(Idioma.t("A compaction não rodou: o gatilho dispara quando a visão passa de " + pedido.gatilhoTurnos()
+                    + " turno(s).", "The compaction did not run: the trigger fires when the view passes " + pedido.gatilhoTurnos()
+                    + " turn(s)."));
         }
         return new Envio(id, nova, RespostaChat.de(resposta, latencia), rodadas(gravadorModelo), rodadas(gravadorResumo),
                 gravadorRecall.chamadas(), log.size(), ativos, compactacao, avisos);
@@ -277,10 +288,10 @@ public class ConversasService {
      */
     public ResultadoCompactacao compactar(String provedor, String modelo, String id, Compactacao tipo, int turnosMantidos) {
         if (sessoes.findById(id) == null) {
-            throw new IllegalArgumentException("Sessão não encontrada: " + id);
+            throw new IllegalArgumentException(Idioma.t("Sessão não encontrada: " + id, "Session not found: " + id));
         }
         if (tipo == null || tipo == Compactacao.NENHUMA) {
-            throw new IllegalArgumentException("Escolha JANELA ou RESUMO.");
+            throw new IllegalArgumentException(Idioma.t("Escolha JANELA ou RESUMO.", "Choose WINDOW or SUMMARY."));
         }
         GravadorChatModel gravadorResumo = new GravadorChatModel(provedores.chatModel(provedor, modelo));
         int antes = contarCompactacoes(id);
@@ -317,9 +328,12 @@ public class ConversasService {
     }
 
     private static String descrever(CompactionBoundary limite) {
-        return "Fronteira: " + limite.coveredEventCount() + " evento(s) saíram da visão (estratégia " + limite.strategy()
+        return Idioma.t("Fronteira: " + limite.coveredEventCount() + " evento(s) saíram da visão (estratégia " + limite.strategy()
                 + ", ~" + limite.tokensEstimatedSaved() + " tokens a menos). Preservados: " + limite.preservedEventIds().size()
-                + ", resumo: " + limite.summaryEventIds().size() + " evento(s).";
+                + ", resumo: " + limite.summaryEventIds().size() + " evento(s).",
+                "Boundary: " + limite.coveredEventCount() + " event(s) left the view (strategy " + limite.strategy()
+                + ", ~" + limite.tokensEstimatedSaved() + " fewer tokens). Kept: " + limite.preservedEventIds().size()
+                + ", summary: " + limite.summaryEventIds().size() + " event(s).");
     }
 
     private static List<Rodada> rodadas(GravadorChatModel gravador) {
@@ -337,10 +351,10 @@ public class ConversasService {
 
     private static String papel(Message mensagem) {
         return switch (mensagem.getMessageType()) {
-            case USER -> "usuário";
-            case ASSISTANT -> "assistente";
-            case SYSTEM -> "sistema";
-            case TOOL -> "ferramenta";
+            case USER -> Idioma.t("usuário", "user");
+            case ASSISTANT -> Idioma.t("assistente", "assistant");
+            case SYSTEM -> Idioma.t("sistema", "system");
+            case TOOL -> Idioma.t("ferramenta", "tool");
         };
     }
 
