@@ -1,6 +1,8 @@
 [Português](README.pt-BR.md) | [English](README.md)
 
-# Spring AI Lab — `com.gervasiodbjr:spring-ai-lab`
+# Spring AI Lab
+
+<img width="3600" height="2076" alt="spring-ai-lab" src="https://github.com/user-attachments/assets/be7b3941-dde5-4513-b00f-33dc0fbdd8d6" />
 
 Playground web para estudar o **Spring AI 2.1.1** (Spring Boot 4.2): uma tela por recurso,
 todas no mesmo domínio fictício, a **Lab DTVM**, uma administradora de fundos com dados sintéticos.
