@@ -6,7 +6,7 @@
 
 Web playground for studying **Spring AI 2.1.1** (Spring Boot 4.2): one screen per feature,
 all in the same fictional domain, **Lab DTVM**, a fund administrator with synthetic data.
-The full plan (22 modules, 6 phases) is in [docs/planejamento.en.md](docs/planejamento.en.md) and in the
+The full plan (23 modules, 6 phases) is in [docs/planejamento.en.md](docs/planejamento.en.md) and in the
 diagram in [docs/](docs/).
 
 ## Status
