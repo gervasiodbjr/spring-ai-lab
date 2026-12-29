@@ -2,6 +2,8 @@
 
 # Spring AI Lab
 
+<img width="3600" height="2076" alt="spring-ai-lab" src="https://github.com/user-attachments/assets/95c43428-e0d8-474a-b76f-39db258565df" />
+
 Web playground for studying **Spring AI 2.1.1** (Spring Boot 4.2): one screen per feature,
 all in the same fictional domain, **Lab DTVM**, a fund administrator with synthetic data.
 The full plan (22 modules, 6 phases) is in [docs/planejamento.en.md](docs/planejamento.en.md) and in the
