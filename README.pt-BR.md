@@ -6,7 +6,7 @@
 
 Playground web para estudar o **Spring AI 2.1.1** (Spring Boot 4.2): uma tela por recurso,
 todas no mesmo domínio fictício, a **Lab DTVM**, uma administradora de fundos com dados sintéticos.
-O plano completo (22 módulos, 6 fases) está em [docs/planejamento.md](docs/planejamento.md) e no
+O plano completo (23 módulos, 6 fases) está em [docs/planejamento.md](docs/planejamento.md) e no
 diagrama em [docs/](docs/).
 
 ## Estado
