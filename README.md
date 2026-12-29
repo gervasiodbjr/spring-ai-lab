@@ -1,6 +1,6 @@
 [Português](README.pt-BR.md) | [English](README.md)
 
-# Spring AI Lab — `com.gervasiodbjr:spring-ai-lab`
+# Spring AI Lab
 
 Web playground for studying **Spring AI 2.1.1** (Spring Boot 4.2): one screen per feature,
 all in the same fictional domain, **Lab DTVM**, a fund administrator with synthetic data.
